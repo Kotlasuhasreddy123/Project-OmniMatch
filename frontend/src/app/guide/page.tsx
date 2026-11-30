@@ -99,7 +99,7 @@ export default function GuidePage() {
           <div><dt className="font-semibold">The visit page will not open</dt><dd>Start Docker Desktop and wait for the application services to become healthy. Open the local address from your installation guide; the public website does not run your saved visits.</dd></div>
           <div><dt className="font-semibold">I cannot sign in</dt><dd>Check that your email has been approved and that you are using the same account. If your session has expired, sign in again with a new email code.</dd></div>
           <div><dt className="font-semibold">Recording is unavailable</dt><dd>Confirm consent and check your browser microphone permission. You can use a fictional written note if the microphone is unavailable.</dd></div>
-          <div><dt className="font-semibold">My visit is taking a long time</dt><dd>Open the inbox and look for the processing notice. If it is delayed, refresh or use the offered retry. A delay or an empty result does not mean no suitable study exists.</dd></div>
+          <div><dt className="font-semibold">My visit is taking a long time</dt><dd>Open the inbox and check Visits being processed. The app retries temporary failures. If processing stops after several attempts, select Retry this visit. A delay or an empty result does not mean no suitable study exists.</dd></div>
           <div><dt className="font-semibold">My history is missing a visit</dt><dd>Use the same account and exact patient ID. A visit appears in history after its reviewed findings are submitted and processed; recording alone does not save it.</dd></div>
         </dl>
       </section>

@@ -39,6 +39,9 @@ def evaluate_trial_freshness(
     if not active:
         level, action = "BLOCKED", "DO_NOT_ROUTE"
         reason = f"Registry status is {status or 'unknown'}, not an active enrollment state."
+    elif age_days is not None and age_days < 0:
+        level, action = "REVIEW", "VERIFY_BEFORE_OUTREACH"
+        reason = "Registry update date is in the future; verify the date and current study details."
     elif age_days is None or age_days > REVIEW_DAYS:
         level, action = "REVIEW", "VERIFY_BEFORE_OUTREACH"
         reason = "Registry record is missing a recent update date or is older than 90 days."

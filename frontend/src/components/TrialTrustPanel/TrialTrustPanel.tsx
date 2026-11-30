@@ -7,6 +7,7 @@ import type { CriterionEvidence, TrialFreshness } from "@/types";
 interface TrialTrustPanelProps {
   freshness: TrialFreshness;
   criterionEvidence: CriterionEvidence[];
+  nctId: string;
 }
 
 const ICONS = {
@@ -15,7 +16,7 @@ const ICONS = {
   BLOCKED: XCircle,
 };
 
-export function TrialTrustPanel({ freshness, criterionEvidence }: TrialTrustPanelProps) {
+export function TrialTrustPanel({ freshness, criterionEvidence, nctId }: TrialTrustPanelProps) {
   const Icon = ICONS[freshness.level] ?? CircleAlert;
   const color = freshness.level === "READY"
     ? "text-green-700 bg-green-50 border-green-200"
@@ -32,6 +33,13 @@ export function TrialTrustPanel({ freshness, criterionEvidence }: TrialTrustPane
         </h4>
         <p className="mt-1 text-sm">{freshness.reason}</p>
         <p className="mt-1 text-xs">Next step: {freshness.recommended_action === "ROUTE_TO_COORDINATOR" ? "A coordinator can review this study." : freshness.level === "BLOCKED" ? "Keep this suggestion for review; referral is unavailable." : "Confirm the current study details before contacting a coordinator."}</p>
+        <dl className="mt-3 space-y-1 text-xs">
+          <div><dt className="inline font-semibold">Stored recruitment status: </dt><dd className="inline">{freshness.registry_status || 'Unknown'}</dd></div>
+          <div><dt className="inline font-semibold">Registry record last updated: </dt><dd className="inline">{freshness.last_updated || 'Not available'}</dd></div>
+          <div><dt className="inline font-semibold">Stored record evaluated: </dt><dd className="inline">{freshness.evaluated_at ? new Date(freshness.evaluated_at).toLocaleString() : 'Not available'}</dd></div>
+        </dl>
+        <p className="mt-2 text-xs">The stored update date is not a live availability check. Confirm details with the study site.</p>
+        {/^NCT\d{8}$/.test(nctId) && <a className="mt-2 inline-block text-xs underline" href={`https://clinicaltrials.gov/study/${nctId}`} target="_blank" rel="noreferrer">Open the ClinicalTrials.gov record</a>}
       </div>
 
       <div>

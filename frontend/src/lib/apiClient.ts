@@ -286,6 +286,19 @@ export async function getInbox(includeArchived = false): Promise<InboxListRespon
   return apiFetch<InboxListResponse>(`/api/v1/inbox?include_archived=${includeArchived}`);
 }
 
+export interface MatchingJob {
+  session_id: string;
+  state: 'queued' | 'running' | 'failed';
+  attempts: number;
+  updated_at: number;
+}
+export async function getMatchingJobs(): Promise<{jobs: MatchingJob[]}> {
+  return apiFetch('/api/v1/matching-jobs');
+}
+export async function retryMatchingJob(sessionId: string): Promise<void> {
+  return apiFetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}/matching-retry`, {method: 'POST'});
+}
+
 export async function archiveInboxItem(id: string, restore = false): Promise<void> {
   return apiFetch<void>(`/api/v1/inbox/${encodeURIComponent(id)}/${restore ? 'restore' : 'archive'}`, { method: 'POST' });
 }

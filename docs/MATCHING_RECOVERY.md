@@ -1,0 +1,11 @@
+# Matching recovery and local verification
+
+This implementation is intended for the existing synthetic-data local installation. A visit is recorded as a SQLite matching job before the completion endpoint accepts it. The job stores approved patient-context findings and evidence hashes, not raw audio or transcript text. Completed job payloads are removed; queued and failed payloads remain until a later successful retry. An operator must plan retention and secure storage. SQLite in this project is not itself an encryption mechanism.
+
+A worker claims a job using a five-minute lease. A worker checks for queued or expired jobs every five seconds and retries failures with backoff, up to five failed attempts. Each processing attempt has a two-minute timeout. After repeated failure, the owner can retry from the inbox. Completed results are inserted idempotently by session ID. If a process stops during processing, a subsequent worker can reclaim its expired lease. Depending on timing, recovery can therefore take more than five minutes; no universal delivery-time guarantee is implied.
+
+The inbox lists unfinished jobs belonging to the signed-in account, without showing their saved findings. The backend checks ownership for job listing, status and manual retry. A retry uses the originally approved payload rather than replacing it with newly submitted findings. Deleting or corrupting the database, losing its storage volume, or a continuously failing dependency is not repaired by this mechanism. External production queue, backups, monitoring, retention and security review remain necessary before deployment beyond synthetic research use.
+
+Run `python -m pytest backend/tests/test_matching_jobs.py -q` in the configured backend environment. Tests use disposable SQLite files and synthetic cases. They include concurrent workers, explicit retry, account isolation, cancelling a worker and killing a separate worker process before recovering after lease expiry. These do not prove performance or fault tolerance across multiple machines.
+
+Fictional clinician testing uses locally signed test-only identities with `example.invalid` addresses and mocked provider/email services. It does not create real inboxes, exercise live WorkOS email delivery, verify a professional license, collect user feedback, or replace an independent clinical evaluation.

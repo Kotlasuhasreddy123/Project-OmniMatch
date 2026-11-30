@@ -185,6 +185,12 @@ async def on_startup() -> None:
     await ensure_referrals_table()
     logger.info("Extended tables initialized (timeline, referrals).")
 
+    # Compile the clinical terminology before declaring the service ready, so
+    # the first user's note does not pay the cold compilation cost.
+    from app.nlp.negex_pipeline import _get_compiled_patterns
+    await asyncio.to_thread(_get_compiled_patterns)
+    logger.info("Clinical terminology patterns are ready.")
+
     try:
         qdrant = get_qdrant_service()
         await qdrant.ensure_collection()
@@ -203,12 +209,19 @@ async def on_startup() -> None:
 
     _schedule_daily_sync()
     scheduler.start()
+    from app.inbox.jobs import run_job_worker
+    app.state.matching_worker = asyncio.create_task(run_job_worker(settings.sqlite_db_path))
     logger.info("APScheduler started.")
 
 
 @app.on_event("shutdown")
 async def on_shutdown() -> None:
     """Gracefully shut down the APScheduler."""
+    app.state.matching_worker.cancel()
+    try:
+        await app.state.matching_worker
+    except asyncio.CancelledError:
+        pass
     scheduler.shutdown(wait=False)
     logger.info("APScheduler stopped.")
 

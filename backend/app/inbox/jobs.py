@@ -1,0 +1,113 @@
+"""Durable matching jobs for synthetic visits on a single SQLite installation.
+
+Only reviewed entity structures and evidence hashes are persisted. Workers use
+database leases so an interrupted process can be retried without duplicating an
+inbox item. This is not a distributed production queue or an encrypted database.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+import uuid
+
+import aiosqlite
+from fastapi import HTTPException
+from app.models.schemas import EntityStatus, SessionCompleteRequest
+
+logger = logging.getLogger(__name__)
+LEASE_SECONDS = 300
+MAX_ATTEMPTS = 5
+JOB_TIMEOUT_SECONDS = 120
+
+
+async def enqueue_job(db_path: str, body: SessionCompleteRequest, owner_id: str) -> None:
+    # Persist only findings the user already approved for this patient.
+    approved = [e for e in body.approved_entities if e.status == EntityStatus.APPROVED
+                and not e.negated and e.context == 'patient']
+    terms = {e.term.lower().strip() for e in approved}
+    spans = [s for s in body.evidence_spans if s.human_verified and s.entity_term.lower().strip() in terms]
+    payload = SessionCompleteRequest(session_id=body.session_id, approved_entities=approved,
+                                     evidence_spans=spans, patient_pseudo=body.patient_pseudo)
+    now = time.time()
+    async with aiosqlite.connect(db_path) as db:
+        await db.execute('BEGIN IMMEDIATE')
+        cursor = await db.execute('SELECT owner_id, state FROM matching_jobs WHERE session_id = ?', (body.session_id,))
+        existing = await cursor.fetchone()
+        if existing and existing[0] != owner_id:
+            await db.rollback()
+            raise HTTPException(404, 'Visit not found in your account.')
+        if not existing:
+            await db.execute('INSERT INTO matching_jobs (session_id, owner_id, payload_json, updated_at) VALUES (?, ?, ?, ?)',
+                             (body.session_id, owner_id, payload.model_dump_json(), now))
+        elif existing[1] == 'failed':
+            # A deliberate retry keeps the original approved payload.
+            await db.execute("UPDATE matching_jobs SET state='queued', attempts=0, next_attempt=0, updated_at=? WHERE session_id=?",
+                             (now, body.session_id))
+        elif existing[1] == 'queued':
+            await db.execute('UPDATE matching_jobs SET next_attempt=0, updated_at=? WHERE session_id=?',
+                             (now, body.session_id))
+        await db.commit()
+
+
+async def process_job(db_path: str, session_id: str) -> bool:
+    from app.inbox.router import _run_matching_and_store
+    token = uuid.uuid4().hex
+    now = time.time()
+    async with aiosqlite.connect(db_path) as db:
+        await db.execute('BEGIN IMMEDIATE')
+        cursor = await db.execute("""UPDATE matching_jobs SET state='running', lease_token=?, lease_until=?,
+            attempts=attempts+1, updated_at=? WHERE session_id=? AND payload_json IS NOT NULL AND
+            ((state='queued' AND next_attempt<=?) OR (state='running' AND lease_until<?))""",
+            (token, now + LEASE_SECONDS, now, session_id, now, now))
+        if cursor.rowcount != 1:
+            await db.rollback()
+            return False
+        cursor = await db.execute('SELECT payload_json, owner_id, attempts FROM matching_jobs WHERE session_id=?', (session_id,))
+        payload_json, owner_id, attempts = await cursor.fetchone()
+        await db.commit()
+
+    try:
+        payload = SessionCompleteRequest.model_validate_json(payload_json)
+        succeeded = await asyncio.wait_for(
+            _run_matching_and_store(session_id, payload.approved_entities, payload.evidence_spans,
+                                    db_path, payload.patient_pseudo, owner_id),
+            timeout=JOB_TIMEOUT_SECONDS,
+        )
+    except Exception as exc:
+        logger.error('Matching job failed (%s)', type(exc).__name__)
+        succeeded = False
+    now = time.time()
+    async with aiosqlite.connect(db_path) as db:
+        if succeeded:
+            await db.execute("""UPDATE matching_jobs SET state='completed', payload_json=NULL,
+                lease_token=NULL, lease_until=NULL, updated_at=? WHERE session_id=? AND lease_token=?""",
+                (now, session_id, token))
+        else:
+            state = 'failed' if attempts >= MAX_ATTEMPTS else 'queued'
+            delay = min(300, 5 * (2 ** (attempts - 1)))
+            await db.execute("""UPDATE matching_jobs SET state=?, next_attempt=?, lease_token=NULL,
+                lease_until=NULL, updated_at=? WHERE session_id=? AND lease_token=?""",
+                (state, now + delay, now, session_id, token))
+        await db.commit()
+    return succeeded
+
+
+async def process_due_jobs(db_path: str, limit: int = 10) -> None:
+    now = time.time()
+    async with aiosqlite.connect(db_path) as db:
+        cursor = await db.execute("""SELECT session_id FROM matching_jobs WHERE payload_json IS NOT NULL AND
+            ((state='queued' AND next_attempt<=?) OR (state='running' AND lease_until<?))
+            ORDER BY updated_at LIMIT ?""", (now, now, limit))
+        ids = [row[0] for row in await cursor.fetchall()]
+    for session_id in ids:
+        await process_job(db_path, session_id)
+
+
+async def run_job_worker(db_path: str) -> None:
+    while True:
+        try:
+            await process_due_jobs(db_path)
+        except Exception as exc:
+            logger.error('Matching worker failed (%s)', type(exc).__name__)
+        await asyncio.sleep(5)

@@ -166,12 +166,31 @@ ALL_ENTITY_PATTERNS = {
     "PROCEDURE": PROCEDURE_PATTERNS,
 }
 
+def _literal_trie_pattern(terms: list[str]) -> str:
+    """Factor shared literal prefixes while preferring longer terms at a position."""
+    root = {}
+    for term in terms:
+        node = root
+        for char in term:
+            node = node.setdefault(char, {})
+        node[None] = {}
+
+    def render(node):
+        branches = [re.escape(char) + render(child) for char, child in node.items() if char is not None]
+        if None in node:
+            branches.append("")
+        if not branches:
+            return ""
+        return branches[0] if len(branches) == 1 else "(?:" + "|".join(branches) + ")"
+
+    return r"\b" + render(root) + r"\b"
+
+
 # Specific phrases precede shorter patterns, preserving their clinical wording.
 for kind, terms in [("DISEASE", vocabulary.DISEASES),
                     ("SYMPTOM", vocabulary.SYMPTOMS),
                     ("MEDICATION", vocabulary.MEDICATIONS)]:
-    ALL_ENTITY_PATTERNS[kind] = [r"\b(?:" + "|".join(
-        re.escape(term) for term in sorted(terms, key=len, reverse=True)) + r")\b"] + ALL_ENTITY_PATTERNS[kind]
+    ALL_ENTITY_PATTERNS[kind] = [_literal_trie_pattern(sorted(terms, key=len, reverse=True))] + ALL_ENTITY_PATTERNS[kind]
 
 # Context window: number of words to look before/after entity for triggers
 NEGATION_WINDOW = 12

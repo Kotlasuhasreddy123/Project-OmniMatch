@@ -78,6 +78,13 @@ async def init_db() -> None:
         await db.execute(CREATE_INBOX_TABLE)
         await db.execute(CREATE_SESSIONS_TABLE)
         await db.execute(CREATE_EVIDENCE_LEDGER_TABLE)
+        await db.execute("""CREATE TABLE IF NOT EXISTS matching_jobs (
+            session_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,
+            payload_json TEXT, state TEXT NOT NULL DEFAULT 'queued',
+            attempts INTEGER NOT NULL DEFAULT 0, next_attempt REAL NOT NULL DEFAULT 0,
+            lease_token TEXT, lease_until REAL, updated_at REAL NOT NULL
+        )""")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_matching_jobs_due ON matching_jobs(state, next_attempt, lease_until)")
         # Additive migration: retain all existing demo inbox data.
         async with db.execute("PRAGMA table_info(inbox_items)") as cur:
             columns = {row[1] for row in await cur.fetchall()}

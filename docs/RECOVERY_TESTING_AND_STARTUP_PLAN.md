@@ -1,5 +1,7 @@
 # Recovery testing and startup plan
 
+> November 30 update: The historical results below describe the earlier browser-based retry design. The current code adds a persistent local matching queue and recovery tests; see [Matching recovery and local verification](MATCHING_RECOVERY.md). Local recovery tests do not establish production readiness or a 60-second delivery guarantee. The queue still needs deployment verification, monitoring, backup and independent security review.
+
 Updated November 26, 2026, Central Time. The regression and browser results below were recorded on November 22; subsequent installation checks are dated separately. This supplements the earlier release verification record. All patient scenarios are synthetic. Automated tests do not establish clinical accuracy, completed user acceptance, or physical microphone quality.
 
 ## Latest engineering results

@@ -43,11 +43,12 @@ async def _run_matching_and_store(
     db_path: str,
     patient_pseudo: str | None = None,
     owner_id: str | None = None,
-) -> None:
+) -> bool:
     """Background task: run trial matching and write results to the inbox.
 
     This runs after session completion so it never blocks the UI.
-    Inbox must be populated within 60 seconds (REQ-07).
+    The project targets inbox delivery within 60 seconds (REQ-07); actual
+    delivery depends on service availability and recovery.
 
     Args:
         session_id: The completed visit session ID.
@@ -133,7 +134,7 @@ async def _run_matching_and_store(
             existing = await db.execute('SELECT id FROM inbox_items WHERE session_id = ?', (session_id,))
             if await existing.fetchone():
                 await db.rollback()
-                return
+                return True
             await db.execute(
                 """
                 INSERT INTO inbox_items
@@ -158,11 +159,13 @@ async def _run_matching_and_store(
             "Inbox item %s created for session %s with %d matches.",
             inbox_id, session_id, len(trial_matches),
         )
+        return True
 
     except Exception as exc:
         # Model/transport errors can contain submitted text or connection data.
         # Retain only the error category, not its potentially private message.
         logger.error("Background matching failed (%s)", type(exc).__name__)
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -183,7 +186,7 @@ async def complete_session(
     """Mark a visit session as complete and trigger asynchronous trial matching.
 
     The matching pipeline runs in the background — the UI is not blocked.
-    Inbox results appear within 60 seconds (REQ-07).
+    The project targets delivery within 60 seconds, without a timing guarantee.
 
     Args:
         session_id: URL path session ID.
@@ -199,24 +202,63 @@ async def complete_session(
     if body.session_id != session_id:
         raise HTTPException(status_code=400, detail="The visit ID in the address and request must match.")
 
+    from app.inbox.jobs import enqueue_job, process_job
     async with aiosqlite.connect(app_settings.sqlite_db_path) as ownership_db:
         await claim_session(ownership_db, session_id, current_user.sub)
-
-    background_tasks.add_task(
-        _run_matching_and_store,
-        session_id=session_id,
-        approved_entities=body.approved_entities,
-        evidence_spans=body.evidence_spans,
-        db_path=app_settings.sqlite_db_path,
-        patient_pseudo=body.patient_pseudo,
-        owner_id=current_user.sub,
-    )
+    await enqueue_job(app_settings.sqlite_db_path, body, current_user.sub)
+    background_tasks.add_task(process_job, app_settings.sqlite_db_path, session_id)
 
     return SessionCompleteResponse(
         session_id=session_id,
         matching_triggered=True,
-        message="Session completed. Trial matching is running in the background.",
+        message="Visit saved for background matching. Check the inbox for progress.",
     )
+
+
+@router.get('/sessions/{session_id}/matching-status')
+async def matching_status(session_id: str, current_user: TokenPayload = Depends(require_role(INBOX_ROLES))):
+    """Return only the signed-in account's processing state, without visit data."""
+    from app.config import settings as app_settings
+    async with aiosqlite.connect(app_settings.sqlite_db_path) as db:
+        async with db.execute('SELECT state, attempts FROM matching_jobs WHERE session_id=? AND owner_id=?',
+                              (session_id, current_user.sub)) as cur:
+            row = await cur.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail='Visit not found in your account.')
+    return {'state': row[0], 'attempts': row[1]}
+
+
+@router.get('/matching-jobs')
+async def list_matching_jobs(current_user: TokenPayload = Depends(require_role(INBOX_ROLES))):
+    """List the account's unfinished jobs without exposing the submitted findings."""
+    from app.config import settings as app_settings
+    async with aiosqlite.connect(app_settings.sqlite_db_path) as db:
+        async with db.execute("SELECT session_id, state, attempts, updated_at FROM matching_jobs WHERE owner_id=? AND state!='completed' ORDER BY updated_at DESC LIMIT 100", (current_user.sub,)) as cur:
+            rows = await cur.fetchall()
+    return {'jobs': [{'session_id': row[0], 'state': row[1], 'attempts': row[2], 'updated_at': row[3]} for row in rows]}
+
+
+@router.post('/sessions/{session_id}/matching-retry', status_code=status.HTTP_202_ACCEPTED)
+async def retry_matching(session_id: str, background_tasks: BackgroundTasks,
+                         current_user: TokenPayload = Depends(require_role(INBOX_ROLES))):
+    """Retry only an owned, failed job using the stored approved payload."""
+    import time
+    from app.config import settings as app_settings
+    from app.inbox.jobs import process_job
+    async with aiosqlite.connect(app_settings.sqlite_db_path) as db:
+        cursor = await db.execute("""UPDATE matching_jobs SET state='queued', attempts=0, next_attempt=0, updated_at=?
+            WHERE session_id=? AND owner_id=? AND state='failed' AND payload_json IS NOT NULL""",
+            (time.time(), session_id, current_user.sub))
+        if cursor.rowcount != 1:
+            async with db.execute('SELECT state FROM matching_jobs WHERE session_id=? AND owner_id=?',
+                                  (session_id, current_user.sub)) as cur:
+                row = await cur.fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail='Visit not found in your account.')
+            raise HTTPException(status_code=409, detail='This visit is not waiting for a manual retry.')
+        await db.commit()
+    background_tasks.add_task(process_job, app_settings.sqlite_db_path, session_id)
+    return {'state': 'queued'}
 
 
 # ---------------------------------------------------------------------------

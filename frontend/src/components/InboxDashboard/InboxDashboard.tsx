@@ -150,6 +150,7 @@ function TrialMatchCard({ match, inboxItemId, sessionId }: { match: TrialMatch; 
           {match.freshness && (
             <TrialTrustPanel
               freshness={match.freshness}
+              nctId={match.nct_id}
               criterionEvidence={match.criterion_evidence ?? []}
             />
           )}
