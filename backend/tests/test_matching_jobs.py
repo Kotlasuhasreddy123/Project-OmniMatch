@@ -228,3 +228,54 @@ async def test_saved_result_wins_over_late_processing_failure(client, auth_heade
     assert await process_job(tmp_db_path, 'job-visit')
     assert (await client.get('/api/v1/sessions/job-visit/matching-status', headers=auth_headers)).json()['state'] == 'completed'
     assert (await client.get('/api/v1/inbox', headers=auth_headers)).json()['total'] == 1
+
+
+@pytest.mark.asyncio
+async def test_stalled_visit_does_not_block_other_queued_visit(client, auth_headers, tmp_db_path, monkeypatch):
+    started, release, other_finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    async def search(terms):
+        if terms == ['asthma']:
+            started.set()
+            await release.wait()
+        else:
+            other_finished.set()
+        return []
+    monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': AsyncMock(side_effect=search)})())
+    first = visit()
+    second = visit().model_copy(update={'session_id': 'job-other', 'approved_entities': [
+        first.approved_entities[0].model_copy(update={'term': 'diabetes'})]})
+    await enqueue_job(tmp_db_path, first, 'test_staff')
+    await enqueue_job(tmp_db_path, second, 'test_staff')
+    task = asyncio.create_task(process_due_jobs(tmp_db_path))
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        await asyncio.wait_for(other_finished.wait(), timeout=5)
+    finally:
+        release.set()
+        await asyncio.wait_for(task, timeout=10)
+    assert (await client.get('/api/v1/inbox', headers=auth_headers)).json()['total'] == 2
+
+
+@pytest.mark.asyncio
+async def test_recovery_worker_limits_concurrency_and_continues_after_job_error(client, tmp_db_path, monkeypatch):
+    from app.inbox import jobs
+    for number in range(4):
+        await enqueue_job(tmp_db_path, visit().model_copy(update={'session_id': f'job-{number}'}), 'test_staff')
+    active = 0
+    peak = 0
+    attempted = []
+    async def fake_process(_db_path, session_id):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        attempted.append(session_id)
+        try:
+            await asyncio.sleep(.05)
+            if session_id == 'job-0':
+                raise RuntimeError('private test detail')
+        finally:
+            active -= 1
+    monkeypatch.setattr(jobs, 'process_job', fake_process)
+    await process_due_jobs(tmp_db_path)
+    assert peak == jobs.WORKER_CONCURRENCY == 2
+    assert set(attempted) == {f'job-{number}' for number in range(4)}

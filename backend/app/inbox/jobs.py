@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 LEASE_SECONDS = 300
 MAX_ATTEMPTS = 5
 JOB_TIMEOUT_SECONDS = 120
+WORKER_CONCURRENCY = 2
 
 
 async def enqueue_job(db_path: str, body: SessionCompleteRequest, owner_id: str) -> None:
@@ -119,8 +120,18 @@ async def process_due_jobs(db_path: str, limit: int = 10) -> None:
             ((state='queued' AND next_attempt<=?) OR (state='running' AND lease_until<?))
             ORDER BY updated_at LIMIT ?""", (now, now, limit))
         ids = [row[0] for row in await cursor.fetchall()]
-    for session_id in ids:
-        await process_job(db_path, session_id)
+    semaphore = asyncio.Semaphore(WORKER_CONCURRENCY)
+
+    async def run_one(session_id: str) -> None:
+        async with semaphore:
+            try:
+                await process_job(db_path, session_id)
+            except Exception as exc:
+                # Do not let a database or other unexpected error prevent the
+                # remaining visits in this batch from being attempted.
+                logger.error('Matching worker job failed (%s)', type(exc).__name__)
+
+    await asyncio.gather(*(run_one(session_id) for session_id in ids))
 
 
 async def run_job_worker(db_path: str) -> None:
