@@ -228,6 +228,16 @@ def _get_compiled_patterns():
     }
 
 
+def _context_windows(text: str, match_start: int, match_end: int, window: int) -> tuple[str, str]:
+    """Compute the existing bounded before/after context once per mention."""
+    before_scope = re.split(
+        r"[.!?;]|\b(?:but|however|although)\b|\band\s+(?:has|reports|takes|uses|presents\s+with)\b|" + PATIENT_SUBJECT_BOUNDARY,
+        text[:match_start],
+    )[-1]
+    after_scope = re.split(r"[.!?;]|\b(?:but|however|although)\b|" + PATIENT_SUBJECT_BOUNDARY, text[match_end:])[0]
+    return " ".join(before_scope.split()[-window:]), " ".join(after_scope.split()[:window])
+
+
 def _check_context(
     text: str,
     match_start: int,
@@ -236,6 +246,7 @@ def _check_context(
     window: int = NEGATION_WINDOW,
     look_before: bool = True,
     look_after: bool = False,
+    windows: tuple[str, str] | None = None,
 ) -> bool:
     """Check if a trigger pattern appears within a word-window around the entity match.
 
@@ -252,19 +263,13 @@ def _check_context(
         True if any trigger pattern is found within the context window.
     """
     # Negation cannot reach across sentences or a contrast such as "but".
-    before_scope = re.split(
-        r"[.!?;]|\b(?:but|however|although)\b|\band\s+(?:has|reports|takes|uses|presents\s+with)\b|" + PATIENT_SUBJECT_BOUNDARY,
-        text[:match_start],
-    )[-1]
-    after_scope = re.split(r"[.!?;]|\b(?:but|however|although)\b|" + PATIENT_SUBJECT_BOUNDARY, text[match_end:])[0]
-    words_before = before_scope.split()[-window:]
-    words_after = after_scope.split()[:window]
+    words_before, words_after = windows if windows is not None else _context_windows(text, match_start, match_end, window)
 
     context_text = ""
     if look_before:
-        context_text += " ".join(words_before) + " "
+        context_text += words_before + " "
     if look_after:
-        context_text += " " + " ".join(words_after)
+        context_text += " " + words_after
 
     return any(pat.search(context_text) for pat in trigger_patterns)
 
@@ -313,18 +318,19 @@ def extract_entities(transcription: str) -> list[dict]:
 
                 # Determine context: family history takes priority
                 is_family = any(pat.search(sentence_prefix) for pat in patterns["family_context"])
+                windows = _context_windows(text, start, end, NEGATION_WINDOW)
                 is_hypothetical = _check_context(
-                    text, start, end, patterns["hypothetical"], look_before=True
+                    text, start, end, patterns["hypothetical"], look_before=True, windows=windows
                 )
                 is_uncertain = _check_context(
-                    text, start, end, patterns["uncertainty_pre"], look_before=True
+                    text, start, end, patterns["uncertainty_pre"], look_before=True, windows=windows
                 ) or _check_context(
-                    text, start, end, patterns["uncertainty_post"], look_before=False, look_after=True
+                    text, start, end, patterns["uncertainty_post"], look_before=False, look_after=True, windows=windows
                 )
                 is_negated = _check_context(
-                    text, start, end, patterns["pre_negation"], look_before=True
+                    text, start, end, patterns["pre_negation"], look_before=True, windows=windows
                 ) or _check_context(
-                    text, start, end, patterns["post_negation"], look_before=False, look_after=True
+                    text, start, end, patterns["post_negation"], look_before=False, look_after=True, windows=windows
                 )
                 before_scope = re.split(r"[.!?;]|\bbut\b", text[:start])[-1]
                 if re.search(r"\b(?:does|do|did)\s+not\s+deny\b", before_scope):
