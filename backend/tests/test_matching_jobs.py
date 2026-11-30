@@ -169,7 +169,12 @@ async def test_repeated_worker_interruptions_eventually_allow_manual_retry(clien
     await enqueue_job(tmp_db_path, visit(), 'test_staff')
     async with aiosqlite.connect(tmp_db_path) as db:
         await db.execute("UPDATE matching_jobs SET state='running', attempts=?, lease_until=?",
-                         (MAX_ATTEMPTS, time.time() - 1))
+                         (MAX_ATTEMPTS, time.time() + 60))
+        await db.commit()
+    assert not await process_job(tmp_db_path, 'job-visit')
+    assert (await client.get('/api/v1/sessions/job-visit/matching-status', headers=auth_headers)).json()['state'] == 'running'
+    async with aiosqlite.connect(tmp_db_path) as db:
+        await db.execute('UPDATE matching_jobs SET lease_until=?', (time.time() - 1,))
         await db.commit()
     await process_due_jobs(tmp_db_path)
     assert (await client.get('/api/v1/sessions/job-visit/matching-status', headers=auth_headers)).json() == {'state': 'failed', 'attempts': MAX_ATTEMPTS}
