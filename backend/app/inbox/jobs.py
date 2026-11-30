@@ -52,6 +52,19 @@ async def enqueue_job(db_path: str, body: SessionCompleteRequest, owner_id: str)
 
 
 async def process_job(db_path: str, session_id: str) -> bool:
+    # Share the limit across immediate submissions, manual retries and the
+    # recovery worker in this event loop. Jobs remain queued in SQLite while
+    # waiting for a slot, so restarting does not lose them.
+    loop = asyncio.get_running_loop()
+    limiter = getattr(loop, '_omnimatch_matching_limiter', None)
+    if limiter is None:
+        limiter = asyncio.Semaphore(WORKER_CONCURRENCY)
+        setattr(loop, '_omnimatch_matching_limiter', limiter)
+    async with limiter:
+        return await _process_job(db_path, session_id)
+
+
+async def _process_job(db_path: str, session_id: str) -> bool:
     from app.inbox.router import _run_matching_and_store
     token = uuid.uuid4().hex
     now = time.time()

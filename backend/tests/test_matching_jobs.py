@@ -279,3 +279,39 @@ async def test_recovery_worker_limits_concurrency_and_continues_after_job_error(
     await process_due_jobs(tmp_db_path)
     assert peak == jobs.WORKER_CONCURRENCY == 2
     assert set(attempted) == {f'job-{number}' for number in range(4)}
+
+
+@pytest.mark.asyncio
+async def test_direct_submissions_and_recovery_share_process_limit(client, tmp_db_path, monkeypatch):
+    from app.inbox import jobs, router
+    active = 0
+    peak = 0
+    running_two = asyncio.Event()
+    release = asyncio.Event()
+    async def matching(*_args):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        if active == jobs.WORKER_CONCURRENCY:
+            running_two.set()
+        try:
+            await release.wait()
+            return True
+        finally:
+            active -= 1
+    monkeypatch.setattr(router, '_run_matching_and_store', matching)
+    for number in range(4):
+        await enqueue_job(tmp_db_path, visit().model_copy(update={'session_id': f'mixed-{number}'}), 'test_staff')
+    tasks = [asyncio.create_task(process_job(tmp_db_path, f'mixed-{number}')) for number in range(2)]
+    tasks.append(asyncio.create_task(process_due_jobs(tmp_db_path)))
+    try:
+        await asyncio.wait_for(running_two.wait(), timeout=5)
+        await asyncio.sleep(.1)
+        assert peak == 2
+    finally:
+        release.set()
+        await asyncio.wait_for(asyncio.gather(*tasks), timeout=10)
+    assert peak == 2
+    async with aiosqlite.connect(tmp_db_path) as db:
+        cursor = await db.execute("SELECT COUNT(*) FROM matching_jobs WHERE state='completed'")
+        assert (await cursor.fetchone())[0] == 4
