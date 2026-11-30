@@ -10,6 +10,16 @@ import setup_local
 
 
 class SetupTests(unittest.TestCase):
+    def test_verification_uses_requested_frontend_address(self):
+        health = io.BytesIO(b'{"qdrant_connected": true, "whisper_loaded": true}')
+        frontend = io.BytesIO(b''); frontend.status = 200
+        auth = io.BytesIO(b'{"configured": true}')
+        with patch.object(sys, 'argv', ['setup_local.py', '--verify', '--frontend', 'http://localhost:3013/']), \
+             patch.object(setup_local.urllib.request, 'urlopen', side_effect=[health, frontend, auth]) as urlopen, \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(setup_local.main(), 0)
+            self.assertEqual(urlopen.call_args_list[1].args[0], 'http://localhost:3013/preview/')
+
     def test_creates_distinct_secrets_and_preserves_existing_file(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

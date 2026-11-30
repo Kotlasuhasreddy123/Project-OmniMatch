@@ -18,12 +18,13 @@ def main() -> int:
     parser.add_argument("--verify", action="store_true", help="Check the already-running frontend and backend")
     parser.add_argument("--advanced", action="store_true", help="Enable and download optional pinned local transformers")
     parser.add_argument("--project-name", help="Existing Compose project name when upgrading, to preserve its volumes")
+    parser.add_argument("--frontend", default="http://localhost:3000", help="Frontend address for --verify (default: http://localhost:3000)")
     args = parser.parse_args()
     if args.verify:
         try:
             with urllib.request.urlopen("http://localhost:8000/api/v1/health", timeout=15) as response:
                 health = json.load(response)
-            with urllib.request.urlopen("http://localhost:3000/preview", timeout=15) as response:
+            with urllib.request.urlopen(args.frontend.rstrip("/") + "/preview/", timeout=15) as response:
                 frontend_ok = response.status == 200
             with urllib.request.urlopen("http://localhost:8000/api/v1/auth/config", timeout=15) as response:
                 auth = json.load(response)
