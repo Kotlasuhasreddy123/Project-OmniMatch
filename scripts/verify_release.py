@@ -1,6 +1,7 @@
 """Read-only installation checks; no sign-in, record changes or secret output."""
 from __future__ import annotations
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import time
 from datetime import datetime, timezone
@@ -28,17 +29,24 @@ def request(url):
 
 def verify(frontend, backend):
     checks=[]
+    urls = ([frontend.rstrip('/') + page for page in PAGES]
+            + [backend.rstrip('/') + '/api/v1' + endpoint for endpoint in PROTECTED]
+            + [backend.rstrip('/') + '/api/v1' + endpoint for endpoint in ('/health', '/auth/config')])
+    # Independent read-only checks can run together. Keep a small fixed limit
+    # so a slow or unavailable service does not hold up every other check.
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        responses = iter(pool.map(request, urls))
     for page in PAGES:
-        status, _, seconds=request(frontend.rstrip('/')+page)
+        status, _, seconds=next(responses)
         checks.append(dict(check='frontend '+page, expected=200, actual=status,
                            passed=status==200, seconds=seconds))
     for endpoint in PROTECTED:
-        status, _, seconds=request(backend.rstrip('/')+'/api/v1'+endpoint)
+        status, _, seconds=next(responses)
         checks.append(dict(check='unauthenticated '+endpoint, expected=401,
                            actual=status, passed=status==401, seconds=seconds))
     for endpoint, fields in (('/health', ('qdrant_connected','whisper_loaded')),
                              ('/auth/config', ('configured',))):
-        status, data, seconds=request(backend.rstrip('/')+'/api/v1'+endpoint)
+        status, data, seconds=next(responses)
         try:
             body=json.loads(data)
         except (ValueError, TypeError):

@@ -1,5 +1,6 @@
 """Installation checks cannot imply successful sign-in or clinical validation."""
 import unittest
+import threading
 from unittest.mock import patch
 from verify_release import verify
 
@@ -39,6 +40,24 @@ class VerificationTests(unittest.TestCase):
             return healthy(url)
         with patch('verify_release.request',side_effect=unavailable):
             self.assertFalse(verify('http://localhost:3000','http://localhost:8000')['passed'])
+
+    def test_independent_checks_run_concurrently_and_keep_order(self):
+        barrier = threading.Barrier(2, timeout=3)
+        lock = threading.Lock()
+        entered = 0
+        def coordinated(url):
+            nonlocal entered
+            with lock:
+                entered += 1
+                wait = entered <= 2
+            if wait:
+                barrier.wait()
+            return healthy(url)
+        with patch('verify_release.request', side_effect=coordinated):
+            result = verify('http://localhost:3000', 'http://localhost:8000')
+        self.assertTrue(result['passed'])
+        self.assertEqual(result['checks'][0]['check'], 'frontend /')
+        self.assertEqual(result['checks'][-1]['check'], '/auth/config')
 
 
 if __name__=='__main__':unittest.main()
