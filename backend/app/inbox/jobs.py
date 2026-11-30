@@ -56,12 +56,18 @@ async def process_job(db_path: str, session_id: str) -> bool:
     now = time.time()
     async with aiosqlite.connect(db_path) as db:
         await db.execute('BEGIN IMMEDIATE')
+        # An interrupted worker cannot record a failed attempt itself. Once its
+        # last lease expires, surface the job for an explicit user retry.
+        await db.execute("""UPDATE matching_jobs SET state='failed', lease_token=NULL,
+            lease_until=NULL, updated_at=? WHERE session_id=? AND payload_json IS NOT NULL
+            AND attempts>=? AND ((state='running' AND lease_until<?) OR state='queued')""",
+            (now, session_id, MAX_ATTEMPTS, now))
         cursor = await db.execute("""UPDATE matching_jobs SET state='running', lease_token=?, lease_until=?,
             attempts=attempts+1, updated_at=? WHERE session_id=? AND payload_json IS NOT NULL AND
-            ((state='queued' AND next_attempt<=?) OR (state='running' AND lease_until<?))""",
-            (token, now + LEASE_SECONDS, now, session_id, now, now))
+            attempts<? AND ((state='queued' AND next_attempt<=?) OR (state='running' AND lease_until<?))""",
+            (token, now + LEASE_SECONDS, now, session_id, MAX_ATTEMPTS, now, now))
         if cursor.rowcount != 1:
-            await db.rollback()
+            await db.commit()
             return False
         cursor = await db.execute('SELECT payload_json, owner_id, attempts FROM matching_jobs WHERE session_id=?', (session_id,))
         payload_json, owner_id, attempts = await cursor.fetchone()

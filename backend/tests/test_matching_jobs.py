@@ -162,3 +162,17 @@ async def test_stalled_search_times_out_and_is_queued_for_retry(client, auth_hea
     await enqueue_job(tmp_db_path, visit(), 'test_staff')
     assert not await process_job(tmp_db_path, 'job-visit')
     assert (await client.get('/api/v1/sessions/job-visit/matching-status', headers=auth_headers)).json() == {'state':'queued', 'attempts':1}
+
+
+@pytest.mark.asyncio
+async def test_repeated_worker_interruptions_eventually_allow_manual_retry(client, auth_headers, tmp_db_path, monkeypatch):
+    await enqueue_job(tmp_db_path, visit(), 'test_staff')
+    async with aiosqlite.connect(tmp_db_path) as db:
+        await db.execute("UPDATE matching_jobs SET state='running', attempts=?, lease_until=?",
+                         (MAX_ATTEMPTS, time.time() - 1))
+        await db.commit()
+    await process_due_jobs(tmp_db_path)
+    assert (await client.get('/api/v1/sessions/job-visit/matching-status', headers=auth_headers)).json() == {'state': 'failed', 'attempts': MAX_ATTEMPTS}
+    monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': AsyncMock(return_value=[])})())
+    assert (await client.post('/api/v1/sessions/job-visit/matching-retry', headers=auth_headers)).status_code == 202
+    assert (await client.get('/api/v1/inbox', headers=auth_headers)).json()['total'] == 1
