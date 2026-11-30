@@ -5,6 +5,7 @@ not verify live WorkOS email delivery or clinical accuracy. Existing study
 collections and inbox records are not modified.
 """
 import os
+import asyncio
 import time
 import uuid
 import pytest
@@ -72,3 +73,46 @@ async def test_real_whisper_requires_consent_and_accepts_ram_audio(client, auth_
     assert body['session_id'] == 'local-speech' and isinstance(body['transcription'], str)
     assert isinstance(body['word_confidences'], list)
     print('Real Whisper decoded a one-second in-memory silent WAV. This is a pipeline check, not speech accuracy.')
+
+
+@pytest.mark.asyncio
+async def test_four_simultaneous_fictional_visits_use_real_index(client, auth_headers, monkeypatch):
+    """Small local burst, not a production load test or live sign-in check."""
+    from app.config import settings
+    from app.trials import qdrant_service as module
+    name = 'omnimatch_rehearsal_' + uuid.uuid4().hex
+    monkeypatch.setattr(settings, 'demo_mode', True)
+    monkeypatch.setattr(settings, 'advanced_nlp_enabled', True)
+    monkeypatch.setattr(settings, 'qdrant_collection', name)
+    monkeypatch.setattr(module, '_qdrant_client', None)
+    service = module.QdrantService()
+    monkeypatch.setattr(module, '_qdrant_service', service)
+    try:
+        assert await service.seed_demo_trials_if_empty() == 3
+        # Warm the embedding model before timing the burst, and identify the
+        # timing as warm rather than representing first-use startup latency.
+        await service.search(['asthma'])
+        durations = []
+        async def submit(index):
+            session = f'burst-{index}'
+            start = time.perf_counter()
+            response = await client.post(f'/api/v1/sessions/{session}/complete', headers=auth_headers,
+                json={'session_id': session, 'patient_pseudo': f'DEMO-BURST-{index}',
+                      'approved_entities': [{'term': 'asthma', 'entity_type': 'DISEASE',
+                                             'confidence': .9, 'status': 'approved'}]})
+            durations.append(time.perf_counter() - start)
+            assert response.status_code == 202, response.text
+        started = time.perf_counter()
+        await asyncio.wait_for(asyncio.gather(*(submit(i) for i in range(4))), timeout=120)
+        inbox = (await client.get('/api/v1/inbox', headers=auth_headers)).json()
+        burst_items = [item for item in inbox['items'] if item['session_id'].startswith('burst-')]
+        assert len(burst_items) == 4
+        assert len({item['session_id'] for item in burst_items}) == 4
+        assert all(any(match['nct_id'] == 'DEMO-ASTHMA-003' for match in item['matches']) for item in burst_items)
+        print(f'Four-visit warm local burst: total={time.perf_counter()-started:.3f}s; '
+              f'max ASGI completion={max(durations):.3f}s; one account, synthetic data.')
+    finally:
+        assert service.collection == name and name.startswith('omnimatch_rehearsal_')
+        if await service.client.collection_exists(name):
+            await service.client.delete_collection(name)
+        await service.client.close()
