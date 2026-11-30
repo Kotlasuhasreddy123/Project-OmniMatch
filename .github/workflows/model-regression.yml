@@ -1,9 +1,9 @@
 name: Clinical context regression
 on:
   push:
-    paths: ["backend/app/nlp/**", "backend/app/understanding/**", "backend/evaluation/**", "backend/evaluate_context.py", "scripts/**", ".github/workflows/model-regression.yml"]
+    paths: ["backend/app/nlp/**", "backend/app/understanding/**", "backend/evaluation/**", "backend/evaluate_context.py", "backend/evaluate_broad.py", "docs/broad-negation-after.json", "scripts/**", ".github/workflows/model-regression.yml"]
   pull_request:
-    paths: ["backend/app/nlp/**", "backend/app/understanding/**", "backend/evaluation/**", "backend/evaluate_context.py", "scripts/**", ".github/workflows/model-regression.yml"]
+    paths: ["backend/app/nlp/**", "backend/app/understanding/**", "backend/evaluation/**", "backend/evaluate_context.py", "backend/evaluate_broad.py", "docs/broad-negation-after.json", "scripts/**", ".github/workflows/model-regression.yml"]
 permissions:
   contents: read
 jobs:
@@ -15,6 +15,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: python backend/evaluate_context.py
+      - run: python backend/evaluate_broad.py --output /tmp/broad-negation-after.json && diff -u docs/broad-negation-after.json /tmp/broad-negation-after.json
       - run: python -m unittest discover -s scripts -p "test_*.py"
       - run: pip install pytest==9.2.0 pytest-asyncio==1.4.1.post1
       - run: python scripts/export_model_evidence.py
