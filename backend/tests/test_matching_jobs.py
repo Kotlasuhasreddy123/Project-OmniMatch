@@ -181,3 +181,50 @@ async def test_repeated_worker_interruptions_eventually_allow_manual_retry(clien
     monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': AsyncMock(return_value=[])})())
     assert (await client.post('/api/v1/sessions/job-visit/matching-retry', headers=auth_headers)).status_code == 202
     assert (await client.get('/api/v1/inbox', headers=auth_headers)).json()['total'] == 1
+
+
+@pytest.mark.asyncio
+async def test_saved_result_is_reconciled_after_final_worker_interruption(client, auth_headers, tmp_db_path, monkeypatch):
+    monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': AsyncMock(return_value=[])})())
+    await enqueue_job(tmp_db_path, visit(), 'test_staff')
+    assert await process_job(tmp_db_path, 'job-visit')
+    async with aiosqlite.connect(tmp_db_path) as db:
+        await db.execute("UPDATE matching_jobs SET state='running', payload_json=?, attempts=?, lease_until=?",
+                         (visit().model_dump_json(), MAX_ATTEMPTS, time.time() - 1))
+        await db.commit()
+    await process_due_jobs(tmp_db_path)
+    assert (await client.get('/api/v1/sessions/job-visit/matching-status', headers=auth_headers)).json() == {'state': 'completed', 'attempts': MAX_ATTEMPTS}
+    assert (await client.get('/api/v1/inbox', headers=auth_headers)).json()['total'] == 1
+    async with aiosqlite.connect(tmp_db_path) as db:
+        cursor = await db.execute('SELECT payload_json FROM matching_jobs WHERE session_id=?', ('job-visit',))
+        assert (await cursor.fetchone())[0] is None
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_never_accepts_another_accounts_result(client, auth_headers, tmp_db_path, monkeypatch):
+    monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': AsyncMock(return_value=[])})())
+    await enqueue_job(tmp_db_path, visit(), 'test_staff')
+    assert await process_job(tmp_db_path, 'job-visit')
+    async with aiosqlite.connect(tmp_db_path) as db:
+        await db.execute("UPDATE inbox_items SET owner_id='other-account' WHERE session_id='job-visit'")
+        await db.execute("UPDATE matching_jobs SET state='running', payload_json=?, attempts=?, lease_until=?",
+                         (visit().model_dump_json(), MAX_ATTEMPTS, time.time() - 1))
+        await db.commit()
+    await process_due_jobs(tmp_db_path)
+    assert (await client.get('/api/v1/sessions/job-visit/matching-status', headers=auth_headers)).json()['state'] == 'failed'
+    assert (await client.get('/api/v1/inbox', headers=auth_headers)).json()['total'] == 0
+
+
+@pytest.mark.asyncio
+async def test_saved_result_wins_over_late_processing_failure(client, auth_headers, tmp_db_path, monkeypatch):
+    from app.inbox import router
+    monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': AsyncMock(return_value=[])})())
+    original = router._run_matching_and_store
+    async def save_then_fail(*args):
+        assert await original(*args)
+        raise RuntimeError('failure after inbox commit')
+    monkeypatch.setattr(router, '_run_matching_and_store', save_then_fail)
+    await enqueue_job(tmp_db_path, visit(), 'test_staff')
+    assert await process_job(tmp_db_path, 'job-visit')
+    assert (await client.get('/api/v1/sessions/job-visit/matching-status', headers=auth_headers)).json()['state'] == 'completed'
+    assert (await client.get('/api/v1/inbox', headers=auth_headers)).json()['total'] == 1

@@ -56,6 +56,14 @@ async def process_job(db_path: str, session_id: str) -> bool:
     now = time.time()
     async with aiosqlite.connect(db_path) as db:
         await db.execute('BEGIN IMMEDIATE')
+        # A worker may stop after committing the inbox item but before marking
+        # its job complete. Reconcile only expired or queued work belonging to
+        # the same owner, and discard the now-unneeded approved payload.
+        await db.execute("""UPDATE matching_jobs SET state='completed', payload_json=NULL,
+            lease_token=NULL, lease_until=NULL, updated_at=? WHERE session_id=?
+            AND payload_json IS NOT NULL AND (state='queued' OR (state='running' AND lease_until<?))
+            AND EXISTS (SELECT 1 FROM inbox_items i WHERE i.session_id=matching_jobs.session_id
+                        AND i.owner_id=matching_jobs.owner_id)""", (now, session_id, now))
         # An interrupted worker cannot record a failed attempt itself. Once its
         # last lease expires, surface the job for an explicit user retry.
         await db.execute("""UPDATE matching_jobs SET state='failed', lease_token=NULL,
@@ -85,6 +93,11 @@ async def process_job(db_path: str, session_id: str) -> bool:
         succeeded = False
     now = time.time()
     async with aiosqlite.connect(db_path) as db:
+        await db.execute('BEGIN IMMEDIATE')
+        if not succeeded:
+            cursor = await db.execute('SELECT 1 FROM inbox_items WHERE session_id=? AND owner_id=?',
+                                      (session_id, owner_id))
+            succeeded = await cursor.fetchone() is not None
         if succeeded:
             await db.execute("""UPDATE matching_jobs SET state='completed', payload_json=NULL,
                 lease_token=NULL, lease_until=NULL, updated_at=? WHERE session_id=? AND lease_token=?""",
