@@ -1,9 +1,9 @@
 name: Clinical context regression
 on:
   push:
-    paths: ["backend/app/nlp/**", "backend/app/understanding/**", "backend/evaluation/**", "backend/evaluate_context.py", "backend/evaluate_broad.py", "docs/broad-negation-after.json", "scripts/**", ".github/workflows/model-regression.yml"]
+    paths: ["backend/app/nlp/**", "backend/app/understanding/**", "backend/evaluation/**", "backend/evaluate_context.py", "backend/evaluate_broad.py", "backend/evaluate_advanced.py", "docs/broad-negation-after.json", "docs/advanced-model-evaluation.json", "scripts/**", ".github/workflows/model-regression.yml"]
   pull_request:
-    paths: ["backend/app/nlp/**", "backend/app/understanding/**", "backend/evaluation/**", "backend/evaluate_context.py", "backend/evaluate_broad.py", "docs/broad-negation-after.json", "scripts/**", ".github/workflows/model-regression.yml"]
+    paths: ["backend/app/nlp/**", "backend/app/understanding/**", "backend/evaluation/**", "backend/evaluate_context.py", "backend/evaluate_broad.py", "backend/evaluate_advanced.py", "docs/broad-negation-after.json", "docs/advanced-model-evaluation.json", "scripts/**", ".github/workflows/model-regression.yml"]
 permissions:
   contents: read
 jobs:
