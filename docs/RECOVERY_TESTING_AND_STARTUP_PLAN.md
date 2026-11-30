@@ -1,6 +1,10 @@
 # Recovery testing and startup plan
 
-> November 30 update: The historical results below describe the earlier browser-based retry design. The current code adds a persistent local matching queue and recovery tests; see [Matching recovery and local verification](MATCHING_RECOVERY.md). Local recovery tests do not establish production readiness or a 60-second delivery guarantee. The queue still needs deployment verification, monitoring, backup and independent security review.
+> November 30 update: The historical results below describe the earlier browser-based retry design. The current code adds a persistent local matching queue and recovery tests; see [Matching recovery and local verification](MATCHING_RECOVERY.md). Local recovery tests do not establish production readiness or a 60-second delivery guarantee. The queue still needs verification on a fresh installation, monitoring, backup and independent security review.
+
+## November 30 local recheck
+
+The rebuilt local containers started using the existing data volume. The release verifier passed all 18 read-only route, service-health and access-denial checks. A fresh isolated backend regression reported 281 passed, three skipped and one expected failure. The three skipped local integration tests were then run separately against the local study index and cached models: all three passed. They used fictional data and test identities, including generated silent audio; they did not test a physical microphone or real email-code sign-in. The frontend regression reported 98 passed across 24 suites, and TypeScript checking passed. These checks do not measure clinical accuracy or establish production security. The standalone cold extraction benchmark remains above its 50 ms target; startup now precompiles the terminology to remove that cost from the first user request, but a service-level latency and load assessment remains necessary.
 
 Updated November 26, 2026, Central Time. The regression and browser results below were recorded on November 22; subsequent installation checks are dated separately. This supplements the earlier release verification record. All patient scenarios are synthetic. Automated tests do not establish clinical accuracy, completed user acceptance, or physical microphone quality.
 
