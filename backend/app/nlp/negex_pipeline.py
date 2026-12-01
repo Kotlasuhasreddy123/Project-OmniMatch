@@ -230,11 +230,17 @@ def _get_compiled_patterns():
 
 def _context_windows(text: str, match_start: int, match_end: int, window: int) -> tuple[str, str]:
     """Compute the existing bounded before/after context once per mention."""
+    # Sentence punctuation is already a hard boundary in both expressions.
+    # Locate it with native string searches before running the more expensive
+    # contrast and subject rules, rather than re-scanning the whole note.
+    before_start = max(text.rfind(mark, 0, match_start) for mark in '.!?;') + 1
+    next_marks = [text.find(mark, match_end) for mark in '.!?;']
+    after_end = min((position for position in next_marks if position >= 0), default=len(text))
     before_scope = re.split(
-        r"[.!?;]|\b(?:but|however|although)\b|\band\s+(?:has|reports|takes|uses|presents\s+with)\b|" + PATIENT_SUBJECT_BOUNDARY,
-        text[:match_start],
+        r"\b(?:but|however|although)\b|\band\s+(?:has|reports|takes|uses|presents\s+with)\b|" + PATIENT_SUBJECT_BOUNDARY,
+        text[before_start:match_start],
     )[-1]
-    after_scope = re.split(r"[.!?;]|\b(?:but|however|although)\b|" + PATIENT_SUBJECT_BOUNDARY, text[match_end:])[0]
+    after_scope = re.split(r"\b(?:but|however|although)\b|" + PATIENT_SUBJECT_BOUNDARY, text[match_end:after_end])[0]
     return " ".join(before_scope.split()[-window:]), " ".join(after_scope.split()[:window])
 
 
@@ -332,7 +338,8 @@ def extract_entities(transcription: str) -> list[dict]:
                 ) or _check_context(
                     text, start, end, patterns["post_negation"], look_before=False, look_after=True, windows=windows
                 )
-                before_scope = re.split(r"[.!?;]|\bbut\b", text[:start])[-1]
+                before_start = max(text.rfind(mark, 0, start) for mark in '.!?;') + 1
+                before_scope = re.split(r"\bbut\b", text[before_start:start])[-1]
                 if re.search(r"\b(?:does|do|did)\s+not\s+deny\b", before_scope):
                     is_negated = False
                 if is_uncertain:

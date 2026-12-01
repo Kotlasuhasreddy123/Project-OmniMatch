@@ -21,3 +21,15 @@ def test_precomputed_windows_match_independent_context_checks(text, term):
                                 ('post_negation', False, True)]:
         expected = _check_context(text, start, end, patterns[key], look_before=before, look_after=after)
         assert _check_context(text, start, end, patterns[key], look_before=before, look_after=after, windows=windows) == expected
+
+
+@pytest.mark.parametrize('text,term,before,after', [
+    ('No cough. Patient denies asthma but notes fever.', 'asthma', 'patient denies', ''),
+    ('No cough; no asthma. Patient reports fever.', 'asthma', 'no', ''),
+    ('The patient has asthma, however fever resolved.', 'asthma', 'patient has', ','),
+    ('No diabetes! Asthma is not present?', 'asthma', '', 'is not present'),
+])
+def test_windows_stop_at_punctuation_and_contrast(text, term, before, after):
+    text = text.lower()
+    start = text.index(term)
+    assert _context_windows(text, start, start + len(term), NEGATION_WINDOW) == (before, after)
