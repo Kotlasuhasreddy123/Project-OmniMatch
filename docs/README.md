@@ -8,6 +8,7 @@
 - [Security guardrails](SECURITY_GUARDRAILS.md)
 - [Security incident response](SECURITY_RESPONSE.md)
 - [AWS deployment considerations](AWS_DEPLOYMENT.md)
+- [Production network boundary](PRODUCTION_NETWORK_BOUNDARY.md)
 
 ## Understand the system
 

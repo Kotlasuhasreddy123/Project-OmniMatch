@@ -1,7 +1,8 @@
 /** Baseline CSP for SSR and static Pages. Inline Next hydration is still allowed. */
 function browserCsp() {
-  let apiOrigin = 'http://localhost:8000';
-  try { apiOrigin = new URL(process.env.NEXT_PUBLIC_API_URL || apiOrigin).origin; } catch {}
+  const configuredApi = process.env.NEXT_PUBLIC_API_URL;
+  let apiOrigin = configuredApi === '' ? '' : 'http://localhost:8000';
+  try { if (configuredApi) apiOrigin = new URL(configuredApi).origin; } catch {}
   const development = process.env.NODE_ENV === 'development';
   return [
     "default-src 'self'", "base-uri 'self'", "object-src 'none'",

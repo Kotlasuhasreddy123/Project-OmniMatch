@@ -1,11 +1,12 @@
 # OmniMatch — PRODUCTION environment
 # Multi-worker Uvicorn, read-only filesystem mounts, resource limits, no dev tools.
-# Usage: docker compose -f docker-compose.prod.yml up -d
+# Usage: docker compose --env-file backend/.env -f docker-compose.prod.yml up -d --build
 #
 # Pre-requisites:
 #   1. Set all secrets in backend/.env (never commit!)
 #   2. Obtain TLS certificate (or use AWS ACM via ALB)
-#   3. Run: docker compose -f docker-compose.prod.yml pull && up -d
+#   3. Set WORKOS_CLIENT_ID and WORKOS_ORGANIZATION_ID in backend/.env.
+#      These two public IDs are included in the frontend build; no API key is.
 
 services:
 
@@ -41,12 +42,12 @@ services:
         --port 8000
         --workers 2
         --log-level info
-        --access-log
-        --proxy-headers
-        --forwarded-allow-ips "*"
+        --no-access-log
+        --no-proxy-headers
+        --no-server-header
     depends_on:
       qdrant: { condition: service_healthy }
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     volumes:
       - backend_prod_data:/app/data
     env_file: ./backend/.env
@@ -79,16 +80,18 @@ services:
       dockerfile: Dockerfile
       target: runtime
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXT_PUBLIC_API_URL: ""
+        NEXT_PUBLIC_WORKOS_CLIENT_ID: ${WORKOS_CLIENT_ID:-}
+        NEXT_PUBLIC_WORKOS_ORG_ID: ${WORKOS_ORGANIZATION_ID:-}
     image: omni-frontend:prod
     container_name: omni_frontend_prod
     restart: always
     depends_on:
       backend: { condition: service_healthy }
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
     environment:
       - NODE_ENV=production
-      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_API_URL=
     read_only: true
     tmpfs: ["/tmp"]
     deploy:

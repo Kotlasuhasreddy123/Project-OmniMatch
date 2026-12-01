@@ -18,3 +18,16 @@ test('production policy blocks plugins and external scripts while permitting the
     else process.env.NEXT_PUBLIC_API_URL = previousApi;
   }
 });
+
+test('same-origin API configuration does not add localhost to the policy', () => {
+  const previousApi = process.env.NEXT_PUBLIC_API_URL;
+  try {
+    process.env.NEXT_PUBLIC_API_URL = '';
+    const policy = browserCsp();
+    expect(policy).toContain("connect-src 'self'");
+    expect(policy).not.toContain('http://localhost:8000');
+  } finally {
+    if (previousApi === undefined) delete process.env.NEXT_PUBLIC_API_URL;
+    else process.env.NEXT_PUBLIC_API_URL = previousApi;
+  }
+});
