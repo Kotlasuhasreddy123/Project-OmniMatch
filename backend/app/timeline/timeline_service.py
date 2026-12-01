@@ -1,4 +1,9 @@
-"""Approved-term history for fictional patients, not a diagnosis or a new match query."""
+"""Legacy shared timeline utilities retained for recovery, not account-facing history.
+
+These legacy tables lack account ownership and must not receive new visits or
+be used to answer account-scoped requests. The timeline API builds its history
+from account-scoped inbox records instead. Existing rows remain untouched.
+"""
 
 from __future__ import annotations
 
@@ -49,7 +54,7 @@ async def upsert_patient_entities(
     session_id: str,
     approved_entities: list[dict],
 ) -> None:
-    """Merge new session entities into the patient's longitudinal timeline.
+    """Legacy recovery utility; do not use for new account visits.
 
     If an entity already exists for this patient, update last_seen and
     increment mention_count. Otherwise insert as a new entry.
@@ -114,7 +119,7 @@ async def upsert_patient_entities(
 
 
 async def get_patient_timeline(patient_pseudo: str) -> list[dict]:
-    """Return the full entity timeline for a patient across all visits.
+    """Read legacy shared records for recovery; never expose this to accounts.
 
     Args:
         patient_pseudo: Pseudonymized patient identifier.
@@ -135,10 +140,9 @@ async def get_patient_timeline(patient_pseudo: str) -> list[dict]:
 
 
 async def get_cumulative_entities(patient_pseudo: str) -> list[str]:
-    """Return all entity terms ever approved for this patient across all visits.
+    """Read legacy terms for recovery; never use them for matching.
 
-    Used by the match engine to query Qdrant with a richer entity set than
-    a single session provides.
+    These historical rows have no reliable owner attribution.
 
     Args:
         patient_pseudo: Pseudonymized patient identifier.

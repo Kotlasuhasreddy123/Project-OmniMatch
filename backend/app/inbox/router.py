@@ -146,15 +146,6 @@ async def _run_matching_and_store(
             )
             await db.commit()
 
-        if patient_pseudo:
-            from app.timeline.timeline_service import ensure_timeline_table, upsert_patient_entities
-            await ensure_timeline_table()
-            await upsert_patient_entities(
-                patient_pseudo, session_id,
-                [e.model_dump() for e in approved_entities
-                 if e.status == EntityStatus.APPROVED and not e.negated and e.context == "patient"],
-            )
-
         logger.info(
             "Inbox item %s created for session %s with %d matches.",
             inbox_id, session_id, len(trial_matches),

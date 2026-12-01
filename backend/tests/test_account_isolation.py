@@ -48,6 +48,26 @@ async def test_accounts_cannot_read_modify_or_reuse_each_others_visits(
 
 
 @pytest.mark.asyncio
+async def test_new_visits_do_not_update_legacy_shared_timeline(client, auth_headers, admin_headers, monkeypatch, tmp_db_path):
+    from app.timeline.timeline_service import ensure_timeline_table
+    await ensure_timeline_table()
+    with sqlite3.connect(tmp_db_path) as db:
+        db.execute("INSERT INTO patient_timeline VALUES ('old','DEMO-SAME','old-session','old-term','DISEASE',0.5,'2026-01-01','2026-01-01',1)")
+    monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': AsyncMock(return_value=[])})())
+    for headers, session, term in [(auth_headers, 'new-a', 'asthma'), (admin_headers, 'new-b', 'diabetes')]:
+        response = await client.post(f'/api/v1/sessions/{session}/complete', headers=headers,
+            json={'session_id': session, 'patient_pseudo': 'DEMO-SAME', 'approved_entities': [
+                {'term': term, 'entity_type': 'DISEASE', 'confidence': .9, 'status': 'approved'}]})
+        assert response.status_code == 202
+    with sqlite3.connect(tmp_db_path) as db:
+        assert db.execute('SELECT patient_pseudo, entity_term, mention_count FROM patient_timeline').fetchall() == [('DEMO-SAME', 'old-term', 1)]
+        assert db.execute('SELECT COUNT(*) FROM timeline_visit_entities').fetchone()[0] == 0
+    for headers, term in [(auth_headers, 'asthma'), (admin_headers, 'diabetes')]:
+        history = (await client.get('/api/v1/timeline/DEMO-SAME', headers=headers)).json()
+        assert [entry['entity_term'] for entry in history['entries']] == [term]
+
+
+@pytest.mark.asyncio
 async def test_migration_preserves_unattributed_records_and_recovers_only_unique_owners(tmp_path, monkeypatch):
     from app.models import database
     path = str(tmp_path / 'migration.db')

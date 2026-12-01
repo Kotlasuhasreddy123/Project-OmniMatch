@@ -17,7 +17,6 @@ from app.models.schemas import (
     TokenPayload,
     UserRole,
 )
-from app.timeline.timeline_service import get_patient_timeline
 from app.models.database import get_db
 
 logger = logging.getLogger(__name__)
