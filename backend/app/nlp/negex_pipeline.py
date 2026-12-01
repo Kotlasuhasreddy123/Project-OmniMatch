@@ -236,6 +236,34 @@ def _context_windows(text: str, match_start: int, match_end: int, window: int) -
     before_start = max(text.rfind(mark, 0, match_start) for mark in '.!?;') + 1
     next_marks = [text.find(mark, match_end) for mark in '.!?;']
     after_end = min((position for position in next_marks if position >= 0), default=len(text))
+    # Only the final/initial `window` words reach the context classifiers.
+    # Keep four additional words for subject-boundary lookarounds, while
+    # retaining original whitespace and punctuation within that region.
+    budget = window + 4 if window > 0 else len(text) + 1
+    position, seen, in_word = match_start, 0, False
+    while position > before_start:
+        position -= 1
+        if text[position].isspace():
+            if in_word:
+                seen += 1
+                in_word = False
+                if seen >= budget:
+                    before_start = position + 1
+                    break
+        else:
+            in_word = True
+    position, seen, in_word = match_end, 0, False
+    while position < after_end:
+        if text[position].isspace():
+            if in_word:
+                seen += 1
+                in_word = False
+                if seen >= budget:
+                    after_end = position
+                    break
+        else:
+            in_word = True
+        position += 1
     before_scope = re.split(
         r"\b(?:but|however|although)\b|\band\s+(?:has|reports|takes|uses|presents\s+with)\b|" + PATIENT_SUBJECT_BOUNDARY,
         text[before_start:match_start],

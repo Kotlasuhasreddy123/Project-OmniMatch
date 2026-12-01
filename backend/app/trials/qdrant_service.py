@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import asyncio
+import threading
 import uuid
 import json
 from pathlib import Path
@@ -25,6 +27,13 @@ TOP_K = 10
 
 _qdrant_client: Any | None = None
 _embedding_model: Any | None = None
+_embedding_lock = threading.Lock()
+
+
+def _encode_text(text: str) -> list[float]:
+    """Serialize access to the shared model; callers offload this from the event loop."""
+    with _embedding_lock:
+        return get_embedding_model().encode(text, normalize_embeddings=True).tolist()
 
 
 def get_embedding_model() -> Any:
@@ -112,8 +121,7 @@ class QdrantService:
             " ".join(trial.get("conditions", [])),
         ]
         combined = " | ".join(p for p in text_parts if p)
-        vector = get_embedding_model().encode(combined, normalize_embeddings=True)
-        return vector.tolist()
+        return _encode_text(combined)
 
     async def upsert_trial(self, trial: dict) -> None:
         """Insert or update a single trial in the Qdrant collection.
@@ -121,7 +129,7 @@ class QdrantService:
         Args:
             trial: Trial dict from ClinicalTrialsClient.
         """
-        vector = self._embed_trial(trial)
+        vector = await asyncio.to_thread(self._embed_trial, trial)
         point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, trial["nct_id"]))
 
         from qdrant_client.http.models import PointStruct
@@ -155,7 +163,7 @@ class QdrantService:
             List of trial dicts with score and payload fields.
         """
         query_text = " ".join(query_terms)
-        query_vector = get_embedding_model().encode(query_text, normalize_embeddings=True).tolist()
+        query_vector = await asyncio.to_thread(_encode_text, query_text)
 
         results = await self.client.search(
             collection_name=self.collection,

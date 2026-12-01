@@ -9,18 +9,22 @@ from app.nlp.negex_pipeline import extract_entities, _get_compiled_patterns
 def benchmark(iterations: int) -> dict:
     if not 1 <= iterations <= 100:
         raise ValueError('iterations must be between 1 and 100')
-    phrase = 'Patient reports asthma and uses albuterol. No diabetes. Her father has stroke. '
+    scenarios = {
+        'punctuated': 'Patient reports asthma and uses albuterol. No diabetes. Her father has stroke. ',
+        'unpunctuated': 'patient reports asthma and uses albuterol no diabetes family history of stroke ',
+    }
     _get_compiled_patterns()
     results = []
-    for repeat in (5, 50, 100):
-        note = phrase * repeat
-        samples = []
-        for _ in range(iterations):
-            start = time.perf_counter()
-            extract_entities(note)
-            samples.append((time.perf_counter() - start) * 1000)
-        results.append({'characters': len(note), 'iterations': iterations,
-                        'mean_ms': round(statistics.mean(samples), 2), 'max_ms': round(max(samples), 2)})
+    for scenario, phrase in scenarios.items():
+        for repeat in (5, 50, 100):
+            note = phrase * repeat
+            samples = []
+            for _ in range(iterations):
+                start = time.perf_counter()
+                extract_entities(note)
+                samples.append((time.perf_counter() - start) * 1000)
+            results.append({'scenario': scenario, 'characters': len(note), 'iterations': iterations,
+                            'mean_ms': round(statistics.mean(samples), 2), 'max_ms': round(max(samples), 2)})
     return {'model': 'rule-based extraction', 'warm': True, 'data': 'repeated fictional English text',
             'results': results, 'limitations': 'Not cold start, concurrent load, end-to-end latency, or clinical accuracy.'}
 

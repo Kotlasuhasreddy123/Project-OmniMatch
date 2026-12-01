@@ -14,6 +14,7 @@ repeat frequently within a session so hit rate is high.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import time
@@ -130,7 +131,7 @@ async def upsert_trials_batched(qdrant_service: Any, trials: list[dict]) -> int:
 
         for trial in batch:
             try:
-                vector = qdrant_service._embed_trial(trial)
+                vector = await asyncio.to_thread(qdrant_service._embed_trial, trial)
                 point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, trial["nct_id"]))
                 points.append(PointStruct(
                     id=point_id,
