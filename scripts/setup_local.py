@@ -12,11 +12,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def configured_workos_ids(content: str) -> bool:
+    """Check the documented ID shapes, without claiming provider validation."""
+    values = {}
+    for line in content.splitlines():
+        match = re.match(r'^\s*(WORKOS_CLIENT_ID|WORKOS_ORGANIZATION_ID)\s*=\s*(.*?)\s*$', line)
+        if match:
+            value = match.group(2).split('#', 1)[0].strip().strip('"\'')
+            values[match.group(1)] = value
+    return bool(re.fullmatch(r'client_[A-Za-z0-9]+', values.get('WORKOS_CLIENT_ID', ''))
+                and re.fullmatch(r'org_[A-Za-z0-9]+', values.get('WORKOS_ORGANIZATION_ID', '')))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", action="store_true", help="Build and start the local Docker services")
     parser.add_argument("--verify", action="store_true", help="Check the already-running frontend and backend")
     parser.add_argument("--advanced", action="store_true", help="Enable and download optional pinned local transformers")
+    parser.add_argument("--allow-unconfigured-access", action="store_true", help="Start for public preview without working account access")
     parser.add_argument("--project-name", help="Existing Compose project name when upgrading, to preserve its volumes")
     parser.add_argument("--frontend", default="http://localhost:3000", help="Frontend address for --verify (default: http://localhost:3000)")
     args = parser.parse_args()
@@ -64,9 +77,15 @@ def main() -> int:
         print("Created backend/.env with two independent random secrets.")
     else:
         print("Using existing backend/.env.")
-    if "change-me-to-" in target.read_text(encoding="utf-8"):
+    content = target.read_text(encoding="utf-8")
+    if "change-me-to-" in content:
         print("The existing backend/.env still contains placeholder secrets. Set APP_SECRET_KEY and JWT_SECRET_KEY to separate random values before starting.")
         return 1
+    if args.start and not configured_workos_ids(content):
+        if not args.allow_unconfigured_access:
+            print("Build not started: add your WorkOS client and organization IDs to backend/.env first. See docs/PASSWORDLESS_ACCESS.md. To start only the public preview, use --start --allow-unconfigured-access; account access will remain unavailable.")
+            return 1
+        print("Starting the public preview without configured account access. Sign-in will remain unavailable until WorkOS IDs are configured and the frontend is rebuilt.")
     if args.advanced:
         content = target.read_text(encoding="utf-8")
         content = re.sub(r"(?m)^ADVANCED_NLP_ENABLED=.*$", "ADVANCED_NLP_ENABLED=true", content) if re.search(r"(?m)^ADVANCED_NLP_ENABLED=", content) else content.rstrip()+"\nADVANCED_NLP_ENABLED=true\n"

@@ -10,6 +10,39 @@ import setup_local
 
 
 class SetupTests(unittest.TestCase):
+    def test_id_preflight_rejects_blank_and_examples(self):
+        self.assertFalse(setup_local.configured_workos_ids('WORKOS_CLIENT_ID=\nWORKOS_ORGANIZATION_ID=\n'))
+        self.assertFalse(setup_local.configured_workos_ids('WORKOS_CLIENT_ID=client_your_application_id\nWORKOS_ORGANIZATION_ID=org_your_organization_id\n'))
+        self.assertTrue(setup_local.configured_workos_ids('WORKOS_CLIENT_ID="client_ABC123"\nWORKOS_ORGANIZATION_ID=org_DEF456 # public ID\n'))
+
+    def test_start_stops_before_build_when_access_is_unconfigured(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'backend').mkdir()
+            (root / 'backend/.env').write_text('APP_SECRET_KEY=safe\nWORKOS_CLIENT_ID=\nWORKOS_ORGANIZATION_ID=\n')
+            with patch.object(setup_local, 'ROOT', root), patch.object(sys, 'argv', ['setup_local.py', '--start']), \
+                 patch.object(setup_local.shutil, 'disk_usage', return_value=Mock(free=30 * 1024**3)), \
+                 patch.object(setup_local.shutil, 'which', return_value='docker'), \
+                 patch.object(setup_local.subprocess, 'run', return_value=Mock(returncode=0)) as run, \
+                 contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(setup_local.main(), 1)
+                self.assertIn('--allow-unconfigured-access', output.getvalue())
+                self.assertFalse(any('build' in call.args[0] for call in run.call_args_list))
+
+    def test_explicit_preview_override_allows_build_without_access(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'backend').mkdir()
+            (root / 'backend/.env').write_text('APP_SECRET_KEY=safe\nWORKOS_CLIENT_ID=\nWORKOS_ORGANIZATION_ID=\n')
+            with patch.object(setup_local, 'ROOT', root), patch.object(sys, 'argv', ['setup_local.py', '--start', '--allow-unconfigured-access']), \
+                 patch.object(setup_local.shutil, 'disk_usage', return_value=Mock(free=30 * 1024**3)), \
+                 patch.object(setup_local.shutil, 'which', return_value='docker'), \
+                 patch.object(setup_local.subprocess, 'run', return_value=Mock(returncode=0)) as run, \
+                 contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(setup_local.main(), 0)
+                self.assertTrue(any('build' in call.args[0] for call in run.call_args_list))
+                self.assertIn('Sign-in will remain unavailable', output.getvalue())
+
     def test_verification_uses_requested_frontend_address(self):
         health = io.BytesIO(b'{"qdrant_connected": true, "whisper_loaded": true}')
         frontend = io.BytesIO(b''); frontend.status = 200

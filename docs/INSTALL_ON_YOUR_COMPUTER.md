@@ -51,6 +51,8 @@ In WorkOS, allow origin `http://localhost:3000` and exact login/logout destinati
 
 The setup helper passes the IDs to both the backend and frontend Docker build. You do not need `frontend/.env.local` for this Docker path. Never commit environment files. For frontend development outside Docker, follow the separate environment instructions in the access guide.
 
+Before `--start`, the helper checks that these IDs have the expected `client_...` and `org_...` format, so a blank value or example does not trigger a lengthy build. This format check does not verify that the IDs exist, match each other, or grant access. If you deliberately want only the public preview before configuring sign-in, add `--allow-unconfigured-access` to the `--start` command; saved visits and sign-in remain unavailable until you configure the IDs and rebuild.
+
 ## Build and start
 
 Windows PowerShell:
@@ -127,7 +129,7 @@ Do not use `docker compose down -v` unless you intentionally want to remove the 
 
 Back up saved records and record the existing Compose project name before upgrading. A different project name can attach a different set of named volumes. The existing development laptop uses `omnimatch-renewed` and an ignored override for port 3013 and its model cache. New users should follow the default port 3000 instructions above, not copy laptop-specific override paths.
 
-If intentionally using port 3013, allow `http://localhost:3013` and its exact `/login/` callback in WorkOS, and add the origin to backend `APP_ALLOWED_ORIGINS`. The setup helper currently verifies frontend port 3000; check alternate-port frontend reachability separately. Preserve your own override when rebuilding.
+If intentionally using port 3013, allow `http://localhost:3013` and its exact `/login/` callback in WorkOS, and add the origin to backend `APP_ALLOWED_ORIGINS`. Add `--frontend http://localhost:3013` to the helper's `--verify` command. Preserve your own override when rebuilding.
 
 Public AWS deployment has a [separate guide](AWS_DEPLOYMENT.md). No AWS deployment is required to install this version locally.
 
