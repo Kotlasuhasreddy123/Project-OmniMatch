@@ -6,12 +6,85 @@ collections and inbox records are not modified.
 """
 import os
 import asyncio
+import sys
 import time
 import uuid
 import pytest
 
 pytestmark = pytest.mark.skipif(os.environ.get('OMNIMATCH_LOCAL_STACK_TESTS') != '1',
                                reason='Requires running local Qdrant and cached real models')
+
+
+@pytest.mark.asyncio
+async def test_interrupted_worker_recovers_with_real_search(client, auth_headers, admin_headers, tmp_db_path, monkeypatch):
+    """A killed test worker leaves a job that a real local search can recover."""
+    import aiosqlite
+    from app.config import settings
+    from app.inbox.jobs import enqueue_job, process_due_jobs
+    from app.models.schemas import SessionCompleteRequest
+    from app.trials import qdrant_service as module
+
+    name = 'omnimatch_rehearsal_' + uuid.uuid4().hex
+    monkeypatch.setattr(settings, 'demo_mode', True)
+    monkeypatch.setattr(settings, 'qdrant_collection', name)
+    monkeypatch.setattr(module, '_qdrant_client', None)
+    service = module.QdrantService()
+    monkeypatch.setattr(module, '_qdrant_service', service)
+    process = None
+    try:
+        assert await service.seed_demo_trials_if_empty() == 3
+        visit = SessionCompleteRequest.model_validate({'session_id': 'restart-real-search',
+            'patient_pseudo': 'DEMO-RESTART', 'approved_entities': [
+                {'term': 'asthma', 'entity_type': 'DISEASE', 'confidence': .9, 'status': 'approved'}]})
+        await enqueue_job(tmp_db_path, visit, 'test_staff')
+        child_code = '''
+import asyncio, sys
+from unittest.mock import AsyncMock
+from app.inbox.jobs import process_job
+from app.trials import qdrant_service
+async def wait_forever(_terms):
+    await asyncio.Event().wait()
+qdrant_service.get_qdrant_service = lambda: type("Index", (), {"search": AsyncMock(side_effect=wait_forever)})()
+asyncio.run(process_job(sys.argv[1], "restart-real-search"))
+'''
+        process = await asyncio.create_subprocess_exec(sys.executable, '-c', child_code, tmp_db_path,
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        for _ in range(120):
+            async with aiosqlite.connect(tmp_db_path) as db:
+                row = await (await db.execute("SELECT state FROM matching_jobs WHERE session_id=?", (visit.session_id,))).fetchone()
+            if row and row[0] == 'running':
+                break
+            if process.returncode is not None:
+                pytest.fail('Test worker exited before claiming its job')
+            await asyncio.sleep(.05)
+        else:
+            pytest.fail('Test worker did not claim its job')
+        process.kill()
+        await process.wait()
+        process = None
+        # Simulate lease expiry without waiting five minutes; this does not test elapsed-time behavior.
+        async with aiosqlite.connect(tmp_db_path) as db:
+            await db.execute('UPDATE matching_jobs SET lease_until=? WHERE session_id=?', (time.time() - 1, visit.session_id))
+            await db.commit()
+        await process_due_jobs(tmp_db_path)
+        status = (await client.get(f'/api/v1/sessions/{visit.session_id}/matching-status', headers=auth_headers)).json()
+        assert status == {'state': 'completed', 'attempts': 2}
+        inbox = (await client.get('/api/v1/inbox', headers=auth_headers)).json()
+        assert len(inbox['items']) == 1
+        assert any(match['nct_id'] == 'DEMO-ASTHMA-003' for match in inbox['items'][0]['matches'])
+        assert (await client.get('/api/v1/inbox', headers=admin_headers)).json()['total'] == 0
+        async with aiosqlite.connect(tmp_db_path) as db:
+            assert (await (await db.execute('SELECT payload_json FROM matching_jobs')).fetchone())[0] is None
+        print('Interrupted test worker recovered with real Qdrant and cached embeddings; lease expiry was simulated.')
+    finally:
+        if process is not None:
+            if process.returncode is None:
+                process.kill()
+            await process.wait()
+        assert service.collection == name and name.startswith('omnimatch_rehearsal_')
+        if await service.client.collection_exists(name):
+            await service.client.delete_collection(name)
+        await service.client.close()
 
 
 @pytest.mark.asyncio
