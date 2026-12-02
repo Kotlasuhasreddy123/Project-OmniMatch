@@ -26,7 +26,8 @@ export function AudioRecorder({
 
   const isRecording = recordingState === "recording";
   const isProcessing = recordingState === "processing";
-  const canRecord = consentGranted && recordingState === "idle";
+  const isRequesting = recordingState === "requesting";
+  const canRecord = consentGranted && (recordingState === "idle" || recordingState === "error");
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -88,13 +89,14 @@ export function AudioRecorder({
             </span>
           )}
           {isProcessing && "Processing audio…"}
+          {isRequesting && "Waiting for microphone permission…"}
           {!isRecording && !isProcessing && !consentGranted && (
             <span className="flex items-center gap-2 text-gray-400">
               <MicOff className="h-4 w-4" aria-hidden="true" />
               Microphone disabled
             </span>
           )}
-          {!isRecording && !isProcessing && consentGranted && "Ready to record"}
+          {!isRecording && !isProcessing && !isRequesting && consentGranted && "Ready to record"}
         </p>
 
         {/* Error message */}

@@ -25,7 +25,12 @@ beforeAll(() => {
   (global as any).MediaRecorder.isTypeSupported = jest.fn().mockReturnValue(true);
 });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockMediaRecorder.state = "inactive";
+  mockMediaRecorder.onstop = null;
+  mockMediaRecorder.ondataavailable = null;
+});
 
 describe("useAudioCapture — consent gate (REQ-01)", () => {
   it("NEVER calls getUserMedia when consentGranted=false", async () => {
@@ -67,5 +72,54 @@ describe("useAudioCapture — consent gate (REQ-01)", () => {
     await act(async () => { await result.current.startRecording(); });
     expect(result.current.recordingState).toBe("error");
     expect(result.current.error).toMatch(/Permission denied/i);
+  });
+
+  it("stops and discards an active recording when consent is withdrawn", async () => {
+    const stopTrack = jest.fn();
+    const complete = jest.fn();
+    mockGetUserMedia.mockResolvedValueOnce({ getTracks: () => [{ stop: stopTrack }] });
+    const { result, rerender } = renderHook(({ consent }) =>
+      useAudioCapture({ consentGranted: consent, onRecordingComplete: complete }),
+      { initialProps: { consent: true } });
+    await act(async () => { await result.current.startRecording(); });
+    mockMediaRecorder.state = "recording";
+    rerender({ consent: false });
+    expect(mockMediaRecorder.stop).toHaveBeenCalled();
+    expect(stopTrack).toHaveBeenCalled();
+    act(() => { mockMediaRecorder.onstop?.(); });
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it("releases a delayed microphone grant after consent is withdrawn", async () => {
+    let resolveStream!: (value: unknown) => void;
+    const stopTrack = jest.fn();
+    mockGetUserMedia.mockReturnValueOnce(new Promise(resolve => { resolveStream = resolve; }));
+    const { result, rerender } = renderHook(({ consent }) => useAudioCapture({ consentGranted: consent }),
+      { initialProps: { consent: true } });
+    let request!: Promise<void>;
+    act(() => { request = result.current.startRecording(); });
+    rerender({ consent: false });
+    await act(async () => { resolveStream({ getTracks: () => [{ stop: stopTrack }] }); await request; });
+    expect(stopTrack).toHaveBeenCalled();
+    expect(mockMediaRecorder.start).not.toHaveBeenCalled();
+    expect(result.current.recordingState).toBe("idle");
+  });
+
+  it("ignores a delayed stop from an earlier recording after consent returns", async () => {
+    const complete = jest.fn();
+    mockGetUserMedia.mockResolvedValue({ getTracks: () => [{ stop: jest.fn() }] });
+    const { result, rerender } = renderHook(({ consent }) =>
+      useAudioCapture({ consentGranted: consent, onRecordingComplete: complete }),
+      { initialProps: { consent: true } });
+    await act(async () => { await result.current.startRecording(); });
+    const oldStop = mockMediaRecorder.onstop;
+    mockMediaRecorder.state = "recording";
+    rerender({ consent: false });
+    mockMediaRecorder.state = "inactive";
+    rerender({ consent: true });
+    await act(async () => { await result.current.startRecording(); });
+    act(() => { oldStop?.(); });
+    expect(complete).not.toHaveBeenCalled();
+    expect(result.current.recordingState).toBe("recording");
   });
 });

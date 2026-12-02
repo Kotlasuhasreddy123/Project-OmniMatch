@@ -119,7 +119,7 @@ export default function SessionPage() {
       />
 
       {step === "capture" && <AudioRecorder
-        consentGranted={consentGranted}
+        consentGranted={consentGranted && !isLogging}
         onRecordingComplete={handleRecordingComplete}
       />}
       {step === "capture" && <details className="rounded-xl border bg-white p-4">

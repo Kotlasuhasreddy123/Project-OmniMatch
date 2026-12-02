@@ -12,6 +12,8 @@ Historical inbox records can also predate matching jobs. Session ownership check
 
 Audio transcription also requires an active consent event tied to the current session owner. If historical inbox records for that session belong to another or unknown owner, transcription is rejected even when an older consent event exists. The server checks again after receiving the audio, so a revocation during upload prevents transcription. A revocation after the second check does not cancel inference already underway; provider access changes and other timing races have not been independently evaluated.
 
+In the browser, changing consent stops microphone tracks and discards an interrupted recording. A permission request that resolves after consent changes is released without recording. While a consent change is being logged, microphone access is disabled; if logging fails the user sees an error and must retry. Automated checks use mocked browser media APIs, so a physical microphone and actual permission prompt still require manual verification.
+
 Run `python -m pytest backend/tests/test_matching_jobs.py -q` in the configured backend environment. Tests use disposable SQLite files and synthetic cases. They include concurrent workers, explicit retry, account isolation, cancelling a worker and killing a separate worker process before recovering after lease expiry. These do not prove performance or fault tolerance across multiple machines.
 
 Fictional clinician testing uses locally signed test-only identities with `example.invalid` addresses and mocked provider/email services. It does not create real inboxes, exercise live WorkOS email delivery, verify a professional license, collect user feedback, or replace an independent clinical evaluation.
