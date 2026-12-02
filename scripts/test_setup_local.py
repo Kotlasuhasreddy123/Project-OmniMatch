@@ -49,9 +49,11 @@ class SetupTests(unittest.TestCase):
         auth = io.BytesIO(b'{"configured": true}')
         with patch.object(sys, 'argv', ['setup_local.py', '--verify', '--frontend', 'http://localhost:3013/']), \
              patch.object(setup_local.urllib.request, 'urlopen', side_effect=[health, frontend, auth]) as urlopen, \
-             contextlib.redirect_stdout(io.StringIO()):
+             contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(setup_local.main(), 0)
             self.assertEqual(urlopen.call_args_list[1].args[0], 'http://localhost:3013/preview/')
+            self.assertIn('"frontend_auth_configuration_verified": false', output.getvalue())
+            self.assertIn('does not verify the frontend', output.getvalue())
 
     def test_creates_distinct_secrets_and_preserves_existing_file(self):
         with tempfile.TemporaryDirectory() as directory:

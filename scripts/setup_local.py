@@ -43,8 +43,10 @@ def main() -> int:
                 auth = json.load(response)
             report = {"backend": health, "frontend_available": frontend_ok,
                       "passwordless_configured": auth.get("configured", False),
+                      "frontend_auth_configuration_verified": False,
                       "live_email_sign_in_verified": False, "medical_accuracy_98_validated": False}
             print(json.dumps(report, indent=2))
+            print("The backend configuration check does not verify the frontend's built-in sign-in IDs. Rebuild after changing IDs and complete a real email-code sign-in.")
             if not auth.get("configured"):
                 print("Services can run, but sign-in needs your WorkOS client and organization IDs. See docs/PASSWORDLESS_ACCESS.md.")
             return int(not (frontend_ok and health.get("qdrant_connected") and health.get("whisper_loaded") and auth.get("configured")))
