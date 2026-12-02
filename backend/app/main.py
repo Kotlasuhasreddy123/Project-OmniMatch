@@ -47,10 +47,33 @@ logging.getLogger('httpx').setLevel(logging.WARNING)
 scheduler = AsyncIOScheduler()
 
 
+async def _send_daily_account_digest() -> None:
+    """Send an optional digest scoped to one explicitly configured account."""
+    import aiosqlite
+    from app.digest.digest_service import send_daily_digest
+
+    digest_webhook = settings.digest_webhook_url.strip()
+    owner_id = settings.digest_owner_id.strip()
+    if not digest_webhook or not owner_id:
+        logger.info("Daily digest disabled: webhook and account subject are both required.")
+        return
+    async with aiosqlite.connect(settings.sqlite_db_path) as db:
+        async with db.execute(
+            "SELECT COUNT(*), SUM(CASE WHEN status='unread' THEN 1 ELSE 0 END) "
+            "FROM inbox_items WHERE owner_id=?", (owner_id,),
+        ) as cur:
+            total, unread = await cur.fetchone()
+    await send_daily_digest(digest_webhook, {
+        "unread_count": unread or 0,
+        "total": total,
+        "inbox_url": f"{settings.app_allowed_origins.split(',')[0].strip()}/inbox",
+        "sessions_today": 0,
+    })
+
+
 def _schedule_daily_sync() -> None:
     """Register the daily sync job and end-of-day digest with APScheduler."""
     from app.trials.router import _run_sync
-    from app.digest.digest_service import send_daily_digest
 
     if not settings.demo_mode:
         scheduler.add_job(
@@ -70,35 +93,8 @@ def _schedule_daily_sync() -> None:
         logger.info("Demo mode: live ClinicalTrials.gov sync is disabled.")
 
     # NEW FEATURE 7: End-of-day digest at 17:00 UTC
-    async def _send_digest() -> None:
-        """Collect inbox summary and fire digest webhook if configured."""
-        import aiosqlite
-        async with aiosqlite.connect(settings.sqlite_db_path) as db:
-            async with db.execute(
-                "SELECT COUNT(*) FROM inbox_items WHERE status='unread'"
-            ) as cur:
-                row = await cur.fetchone()
-                unread = row[0] if row else 0
-            async with db.execute("SELECT COUNT(*) FROM inbox_items") as cur:
-                row = await cur.fetchone()
-                total = row[0] if row else 0
-
-        digest_webhook = getattr(settings, "digest_webhook_url", "")
-        if digest_webhook:
-            await send_daily_digest(
-                digest_webhook,
-                {
-                    "unread_count": unread,
-                    "total": total,
-                    "inbox_url": f"{settings.app_allowed_origins.split(',')[0].strip()}/inbox",
-                    "sessions_today": 0,
-                },
-            )
-        else:
-            logger.info("Daily digest: %d unread items (no webhook configured)", unread)
-
     scheduler.add_job(
-        _send_digest,
+        _send_daily_account_digest,
         trigger="cron",
         hour=17,
         minute=0,

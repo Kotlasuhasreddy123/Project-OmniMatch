@@ -145,7 +145,7 @@ async def send_daily_digest(
     payload = {
         "text": (
             f"📋 *OmniMatch Daily Digest* — {datetime.now(timezone.utc).strftime('%Y-%m-%d')}\n"
-            f"• {inbox_summary['unread_count']} new trial match(es) in your inbox\n"
+            f"• {inbox_summary['unread_count']} unread visit(s) in your inbox\n"
             f"• {inbox_summary.get('total', 0)} total items\n"
             f"Review at: {inbox_summary.get('inbox_url', 'http://localhost:3000/inbox')}"
         ),

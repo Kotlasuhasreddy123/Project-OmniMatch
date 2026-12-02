@@ -59,6 +59,8 @@ class Settings(BaseSettings):
 
     # NEW FEATURE 7: End-of-day digest webhook (optional — leave blank to disable)
     digest_webhook_url: str = ""
+    # A digest is sent only for this exact authenticated account subject.
+    digest_owner_id: str = ""
 
     @property
     def allowed_origins_list(self) -> list[str]:
