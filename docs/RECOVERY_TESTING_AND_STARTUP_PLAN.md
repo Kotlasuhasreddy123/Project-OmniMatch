@@ -1,5 +1,9 @@
 # Recovery testing and startup plan
 
+## December 2 extraction investigation
+
+On this laptop, four warm runs of the current rule extractor on a repeated 7,900-character fictional note averaged 19.70 ms with punctuation and 187.54 ms without punctuation. Profiling the unpunctuated example identified repeated full-prefix subject-context splitting as the largest measured cost. A span-containment index was tried and discarded: its 184.68 ms mean on the unpunctuated example was too close to the baseline to demonstrate a reliable benefit. No extractor change resulted from that experiment. These small, sequential measurements do not establish a 50 ms service guarantee or accuracy on new notes; the unpunctuated example still exceeds that target. Future optimization must preserve family, negation, subject-change and uncertainty behavior and be checked on independently prepared cases as well as the existing development regressions.
+
 > November 30 update: The historical results below describe the earlier browser-based retry design. The current code adds a persistent local matching queue and recovery tests; see [Matching recovery and local verification](MATCHING_RECOVERY.md). Local recovery tests do not establish production readiness or a 60-second delivery guarantee. The queue still needs verification on a fresh installation, monitoring, backup and independent security review.
 
 ## November 30 local recheck
