@@ -15,6 +15,37 @@ pytestmark = pytest.mark.skipif(os.environ.get('OMNIMATCH_LOCAL_STACK_TESTS') !=
 
 
 @pytest.mark.asyncio
+async def test_real_demo_index_recovers_partial_seed(monkeypatch):
+    import json
+    from pathlib import Path
+    from app.config import settings
+    from app.trials import qdrant_service as module
+
+    name = 'omnimatch_rehearsal_' + uuid.uuid4().hex
+    monkeypatch.setattr(settings, 'demo_mode', True)
+    monkeypatch.setattr(settings, 'qdrant_collection', name)
+    monkeypatch.setattr(module, '_qdrant_client', None)
+    service = module.QdrantService()
+    trials = json.loads((Path(module.__file__).resolve().parents[1] / 'data' / 'demo_trials.json').read_text())
+    try:
+        await service.ensure_collection()
+        first = {**trials[0], 'title': 'Preserved fictional study title'}
+        await service.upsert_trial(first)
+        assert await service.seed_demo_trials_if_empty() == len(trials) - 1
+        assert (await service.client.count(collection_name=name, exact=True)).count == len(trials)
+        point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, first['nct_id']))
+        stored = await service.client.retrieve(collection_name=name, ids=[point_id], with_payload=True)
+        assert stored[0].payload['title'] == first['title']
+        assert await service.seed_demo_trials_if_empty() == 0
+    finally:
+        # Only the unique collection created by this test is removed.
+        assert service.collection == name and name.startswith('omnimatch_rehearsal_')
+        if await service.client.collection_exists(name):
+            await service.client.delete_collection(name)
+        await service.client.close()
+
+
+@pytest.mark.asyncio
 async def test_real_index_visit_and_cited_research(client, auth_headers, monkeypatch):
     from app.config import settings
     from app.trials import qdrant_service as module

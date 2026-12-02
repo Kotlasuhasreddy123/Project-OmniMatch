@@ -91,19 +91,29 @@ class QdrantService:
             logger.info("Created Qdrant collection: %s", self.collection)
 
     async def seed_demo_trials_if_empty(self) -> int:
-        """Index clearly synthetic studies for a network-independent classroom demo."""
+        """Complete an empty or interrupted synthetic sample index without overwriting points."""
         if not settings.demo_mode:
             return 0
         await self.ensure_collection()
         count = await self.client.count(collection_name=self.collection, exact=True)
-        if count.count:
-            return 0
         data_path = Path(__file__).resolve().parents[1] / "data" / "demo_trials.json"
         trials = json.loads(data_path.read_text(encoding="utf-8"))
-        for trial in trials:
+        ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, trial['nct_id'])) for trial in trials]
+        found = await self.client.retrieve(collection_name=self.collection, ids=ids,
+                                           with_payload=False, with_vectors=False)
+        present = {str(point.id) for point in found}
+        # Do not mix sample studies into an unrelated, nonempty collection.
+        if count.count and not present:
+            logger.warning('Sample index is nonempty but has no known sample records; leaving it unchanged.')
+            return 0
+        added = 0
+        for trial, point_id in zip(trials, ids):
+            if point_id in present:
+                continue
             await self.upsert_trial(trial)
-        logger.info("Indexed %d synthetic demonstration trials", len(trials))
-        return len(trials)
+            added += 1
+        logger.info("Indexed %d missing synthetic demonstration trials", added)
+        return added
 
     def _embed_trial(self, trial: dict) -> list[float]:
         """Generate an embedding vector for a trial's eligibility criteria + summary.
