@@ -16,6 +16,61 @@ pytestmark = pytest.mark.skipif(os.environ.get('OMNIMATCH_LOCAL_STACK_TESTS') !=
 
 
 @pytest.mark.asyncio
+async def test_restored_backup_recovers_owned_work(client, auth_headers, admin_headers, tmp_db_path, tmp_path, monkeypatch):
+    """Exercise a restored synthetic backup with an archived visit and a pending job."""
+    from pathlib import Path
+    from app.backup_synthetic import create_backup, restore_backup
+    from app.config import settings
+    from app.inbox.jobs import enqueue_job, process_due_jobs
+    from app.models import database
+    from app.models.schemas import SessionCompleteRequest
+    from app.trials import qdrant_service as module
+
+    name = 'omnimatch_rehearsal_' + uuid.uuid4().hex
+    monkeypatch.setattr(settings, 'demo_mode', True)
+    monkeypatch.setattr(settings, 'qdrant_collection', name)
+    monkeypatch.setattr(module, '_qdrant_client', None)
+    service = module.QdrantService()
+    monkeypatch.setattr(module, '_qdrant_service', service)
+    try:
+        assert await service.seed_demo_trials_if_empty() == 3
+        entity = {'term': 'asthma', 'entity_type': 'DISEASE', 'confidence': .9, 'status': 'approved'}
+        data = {'session_id': 'backup-archived', 'patient_pseudo': 'DEMO-BACKUP', 'approved_entities': [entity]}
+        response = await client.post('/api/v1/sessions/backup-archived/complete', headers=auth_headers, json=data)
+        assert response.status_code == 202, response.text
+        item = (await client.get('/api/v1/inbox', headers=auth_headers)).json()['items'][0]
+        assert (await client.delete(f"/api/v1/inbox/{item['id']}", headers=auth_headers)).status_code == 204
+        assert (await client.post(f"/api/v1/inbox/{item['id']}/archive", headers=auth_headers)).status_code == 204
+        data['session_id'] = 'backup-pending'
+        await enqueue_job(tmp_db_path, SessionCompleteRequest.model_validate(data), 'test_staff')
+
+        archive = tmp_path / 'backup.enc'
+        restored = tmp_path / 'restored.db'
+        create_backup(Path(tmp_db_path), archive, 'fictional-rehearsal-passphrase')
+        restore_backup(archive, restored, 'fictional-rehearsal-passphrase')
+        monkeypatch.setattr(settings, 'sqlite_db_path', str(restored))
+        monkeypatch.setattr(database, 'DB_PATH', str(restored))
+        await process_due_jobs(str(restored))
+
+        current = (await client.get('/api/v1/inbox', headers=auth_headers)).json()['items']
+        assert len(current) == 1 and current[0]['session_id'] == 'backup-pending'
+        assert any(match['nct_id'] == 'DEMO-ASTHMA-003' for match in current[0]['matches'])
+        all_items = (await client.get('/api/v1/inbox?include_archived=true', headers=auth_headers)).json()['items']
+        assert len(all_items) == 2
+        archived = next(row for row in all_items if row['session_id'] == 'backup-archived')
+        assert archived['archived_at'] is not None and archived['status'] == 'reviewed'
+        assert (await client.get('/api/v1/inbox?include_archived=true', headers=admin_headers)).json()['total'] == 0
+        history = (await client.get('/api/v1/timeline/DEMO-BACKUP', headers=auth_headers)).json()
+        assert len(history['visits']) == 2
+        print('Restored archived visit and completed pending fictional job with real local search.')
+    finally:
+        assert service.collection == name and name.startswith('omnimatch_rehearsal_')
+        if await service.client.collection_exists(name):
+            await service.client.delete_collection(name)
+        await service.client.close()
+
+
+@pytest.mark.asyncio
 async def test_interrupted_worker_recovers_with_real_search(client, auth_headers, admin_headers, tmp_db_path, monkeypatch):
     """A killed test worker leaves a job that a real local search can recover."""
     import aiosqlite
