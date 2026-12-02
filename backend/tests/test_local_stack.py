@@ -150,3 +150,48 @@ async def test_four_simultaneous_fictional_visits_use_real_index(client, auth_he
         if await service.client.collection_exists(name):
             await service.client.delete_collection(name)
         await service.client.close()
+
+
+@pytest.mark.asyncio
+async def test_eight_visit_two_account_burst_uses_real_index(client, auth_headers, admin_headers, monkeypatch):
+    """Bounded local exercise; not production capacity or a live authentication test."""
+    from app.config import settings
+    from app.trials import qdrant_service as module
+    name = 'omnimatch_rehearsal_' + uuid.uuid4().hex
+    monkeypatch.setattr(settings, 'demo_mode', True)
+    monkeypatch.setattr(settings, 'qdrant_collection', name)
+    monkeypatch.setattr(module, '_qdrant_client', None)
+    service = module.QdrantService()
+    monkeypatch.setattr(module, '_qdrant_service', service)
+    try:
+        assert await service.seed_demo_trials_if_empty() == 3
+        await service.search(['asthma'])
+        durations = []
+
+        async def submit(index):
+            headers = auth_headers if index % 2 == 0 else admin_headers
+            session = f'two-account-burst-{index}'
+            started = time.perf_counter()
+            response = await client.post(f'/api/v1/sessions/{session}/complete', headers=headers,
+                json={'session_id': session, 'patient_pseudo': 'DEMO-SAME-PATIENT',
+                      'approved_entities': [{'term': 'asthma', 'entity_type': 'DISEASE',
+                                             'confidence': .9, 'status': 'approved'}]})
+            durations.append(time.perf_counter() - started)
+            assert response.status_code == 202, response.text
+
+        started = time.perf_counter()
+        await asyncio.wait_for(asyncio.gather(*(submit(i) for i in range(8))), timeout=120)
+        for headers, expected in [(auth_headers, {0, 2, 4, 6}), (admin_headers, {1, 3, 5, 7})]:
+            inbox = (await client.get('/api/v1/inbox', headers=headers)).json()
+            visits = [item for item in inbox['items'] if item['session_id'].startswith('two-account-burst-')]
+            assert {int(item['session_id'].split('-')[-1]) for item in visits} == expected
+            assert all(any(match['nct_id'] == 'DEMO-ASTHMA-003' for match in item['matches']) for item in visits)
+            history = (await client.get('/api/v1/timeline/DEMO-SAME-PATIENT', headers=headers)).json()
+            assert {int(item['session_id'].split('-')[-1]) for item in history['visits']} == expected
+        print(f'Eight-visit warm local burst: total={time.perf_counter()-started:.3f}s; '
+              f'max ASGI completion={max(durations):.3f}s; two simulated accounts, synthetic data.')
+    finally:
+        assert service.collection == name and name.startswith('omnimatch_rehearsal_')
+        if await service.client.collection_exists(name):
+            await service.client.delete_collection(name)
+        await service.client.close()

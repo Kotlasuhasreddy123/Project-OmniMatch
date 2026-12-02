@@ -1,5 +1,11 @@
 # Recovery testing and startup plan
 
+## December 2 two-account workload check
+
+An opt-in local integration test submitted eight synthetic visits concurrently using two locally signed test identities, a temporary SQLite database, real local Qdrant, and cached MiniLM embeddings. Both accounts used the same fictional patient label. Each account's inbox and timeline contained exactly its own four visits, and every visit returned the fictional asthma study. After warming the embedding model, the eight submissions and checks took 0.674 seconds in total; the longest in-process ASGI completion request took 0.641 seconds on this machine. The test removed only its uniquely named temporary study collection.
+
+This is one small, warm, same-machine run with mocked identity-provider keys. It does not measure cold start, real email sign-in, microphone capture, network behavior, extended load, multiple servers, or clinical accuracy. The time is not a service-level guarantee. The reproducible opt-in test is `test_eight_visit_two_account_burst_uses_real_index` in `backend/tests/test_local_stack.py`.
+
 ## December 2 extraction investigation
 
 On this laptop, four warm runs of the current rule extractor on a repeated 7,900-character fictional note averaged 19.70 ms with punctuation and 187.54 ms without punctuation. Profiling the unpunctuated example identified repeated full-prefix subject-context splitting as the largest measured cost. A span-containment index was tried and discarded: its 184.68 ms mean on the unpunctuated example was too close to the baseline to demonstrate a reliable benefit. No extractor change resulted from that experiment. These small, sequential measurements do not establish a 50 ms service guarantee or accuracy on new notes; the unpunctuated example still exceeds that target. Future optimization must preserve family, negation, subject-change and uncertainty behavior and be checked on independently prepared cases as well as the existing development regressions.
