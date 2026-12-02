@@ -142,7 +142,7 @@ export function useAudioCapture({
     } finally {
       if (requestId === requestRef.current) pendingRef.current = false;
     }
-  }, [consentGranted, onChunkReady, onRecordingComplete]);
+  }, [onChunkReady, onRecordingComplete]);
 
   const stopRecording = useCallback(() => {
     if (
