@@ -7,6 +7,25 @@ from app.trials import qdrant_service
 
 
 @pytest.mark.asyncio
+async def test_conflicting_historical_owners_cannot_claim_session(client, auth_headers, tmp_db_path):
+    # Put the requesting account first so a single-row lookup would miss the conflict.
+    with sqlite3.connect(tmp_db_path) as db:
+        for item, owner in [('first', 'test_staff'), ('second', 'test_admin')]:
+            db.execute("""INSERT INTO inbox_items
+                (id, session_id, created_at, status, matches_json, approved_entities, owner_id)
+                VALUES (?, 'legacy-collision', '2026-01-01', 'unread', '[]', '[]', ?)""", (item, owner))
+    response = await client.post('/api/v1/consent', headers=auth_headers,
+        json={'session_id': 'legacy-collision', 'action': 'CONSENT_GRANTED'})
+    assert response.status_code == 404
+    response = await client.post('/api/v1/sessions/legacy-collision/complete', headers=auth_headers,
+        json={'session_id': 'legacy-collision', 'approved_entities': []})
+    assert response.status_code == 404
+    with sqlite3.connect(tmp_db_path) as db:
+        assert db.execute("SELECT COUNT(*) FROM session_owners WHERE session_id='legacy-collision'").fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE session_id='legacy-collision'").fetchone()[0] == 0
+
+
+@pytest.mark.asyncio
 async def test_accounts_cannot_read_modify_or_reuse_each_others_visits(
     client, auth_headers, admin_headers, monkeypatch, tmp_db_path,
 ):

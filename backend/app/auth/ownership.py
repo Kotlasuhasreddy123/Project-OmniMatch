@@ -3,9 +3,15 @@ from fastapi import HTTPException
 
 
 async def claim_session(db, session_id: str, user_id: str) -> None:
-    async with db.execute("SELECT owner_id FROM inbox_items WHERE session_id = ?", (session_id,)) as cur:
-        saved = await cur.fetchone()
-    if saved is not None and saved[0] != user_id:
+    # Serialize the ownership check and claim with competing inbox writes.
+    await db.execute("BEGIN IMMEDIATE")
+    async with db.execute(
+        "SELECT 1 FROM inbox_items WHERE session_id = ? AND (owner_id IS NULL OR owner_id != ?) LIMIT 1",
+        (session_id, user_id),
+    ) as cur:
+        conflict = await cur.fetchone()
+    if conflict is not None:
+        await db.rollback()
         raise HTTPException(404, "Visit not found in your account.")
     await db.execute(
         "INSERT OR IGNORE INTO session_owners (session_id, user_id) VALUES (?, ?)",
