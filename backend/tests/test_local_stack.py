@@ -29,6 +29,8 @@ async def test_real_demo_index_recovers_partial_seed(monkeypatch):
     trials = json.loads((Path(module.__file__).resolve().parents[1] / 'data' / 'demo_trials.json').read_text())
     try:
         await service.ensure_collection()
+        with pytest.raises(RuntimeError, match='Study catalog is empty'):
+            await service.search(['asthma'])
         first = {**trials[0], 'title': 'Preserved fictional study title'}
         await service.upsert_trial(first)
         assert await service.seed_demo_trials_if_empty() == len(trials) - 1
@@ -37,6 +39,7 @@ async def test_real_demo_index_recovers_partial_seed(monkeypatch):
         stored = await service.client.retrieve(collection_name=name, ids=[point_id], with_payload=True)
         assert stored[0].payload['title'] == first['title']
         assert await service.seed_demo_trials_if_empty() == 0
+        assert isinstance(await service.search(['asthma']), list)
     finally:
         # Only the unique collection created by this test is removed.
         assert service.collection == name and name.startswith('omnimatch_rehearsal_')

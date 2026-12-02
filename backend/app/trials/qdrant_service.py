@@ -172,6 +172,11 @@ class QdrantService:
         Returns:
             List of trial dicts with score and payload fields.
         """
+        # An empty index is not evidence that a patient has no relevant study.
+        # Fail the search so the background job remains available for retry.
+        count = await self.client.count(collection_name=self.collection, exact=True)
+        if not count.count:
+            raise RuntimeError('Study catalog is empty')
         query_text = " ".join(query_terms)
         query_vector = await asyncio.to_thread(_encode_text, query_text)
 

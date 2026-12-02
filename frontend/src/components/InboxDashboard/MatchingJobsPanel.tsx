@@ -27,7 +27,7 @@ export function MatchingJobsPanel({onRefresh}: {onRefresh: () => Promise<void>})
     <p className="mt-2 text-sm">These visits are saved for processing. Results appear in your inbox when ready.</p>
     <ul className="mt-3 space-y-3">{jobs.map(job => <li key={job.session_id} className="rounded-lg bg-white p-3 text-sm">
       <p className="break-all">Visit: {job.session_id}</p>
-      <p>{job.state === 'failed' ? 'Processing stopped after several attempts. You can retry this visit.' : job.state === 'running' ? 'Processing now.' : 'Waiting to process or retry.'}</p>
+      <p>{job.state === 'failed' ? 'Processing stopped after several attempts. Check the search service and study catalog, then retry this visit.' : job.state === 'running' ? 'Processing now.' : 'Waiting to process or retry. A missing result can mean the search service or study catalog is unavailable.'}</p>
       {job.state === 'failed' && <button className="ui-button ui-button-small mt-2" disabled={busy !== null} onClick={() => void retry(job.session_id)}>{busy === job.session_id ? 'Retrying…' : 'Retry this visit'}</button>}
     </li>)}</ul>
     {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}

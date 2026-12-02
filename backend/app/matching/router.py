@@ -117,7 +117,7 @@ async def search_trials(
     try:
         raw_matches = await qdrant.search(approved_terms)
     except Exception as exc:
-        logger.error("Qdrant search failed: %s", exc)
+        logger.error("Qdrant search failed (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Vector database search unavailable. Please try again.",

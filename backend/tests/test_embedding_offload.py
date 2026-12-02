@@ -11,7 +11,8 @@ from app.trials import qdrant_service as module
 def make_service():
     service = object.__new__(module.QdrantService)
     service.collection = 'synthetic-test'
-    service.client = type('Client', (), {'search': AsyncMock(return_value=[])})()
+    service.client = type('Client', (), {'search': AsyncMock(return_value=[]),
+                                        'count': AsyncMock(return_value=type('Count', (), {'count': 1})())})()
     return service
 
 
