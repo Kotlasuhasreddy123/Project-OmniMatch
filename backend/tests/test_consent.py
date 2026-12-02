@@ -122,6 +122,38 @@ async def test_audio_rejects_ambiguous_historical_session(client, auth_headers, 
 
 
 @pytest.mark.asyncio
+async def test_consent_revoked_during_upload_stops_transcription(client, auth_headers, monkeypatch):
+    import asyncio
+    from unittest.mock import MagicMock
+    from app.audio import router as audio_router
+
+    session = 'upload-revocation'
+    assert (await client.post('/api/v1/consent', headers=auth_headers,
+                              json={'session_id': session, 'action': 'CONSENT_GRANTED'})).status_code == 200
+    started, proceed = asyncio.Event(), asyncio.Event()
+    service = MagicMock()
+    monkeypatch.setattr(audio_router, 'get_transcription_service', service)
+
+    async def upload():
+        yield b'fictional audio'
+        started.set()
+        await proceed.wait()
+        yield b' more fictional audio'
+
+    task = asyncio.create_task(client.post(f'/api/v1/audio/transcribe?session_id={session}',
+        content=upload(), headers={**auth_headers, 'Content-Type': 'audio/wav'}))
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        assert (await client.post('/api/v1/consent', headers=auth_headers,
+            json={'session_id': session, 'action': 'CONSENT_REVOKED'})).status_code == 200
+    finally:
+        proceed.set()
+    response = await asyncio.wait_for(task, timeout=5)
+    assert response.status_code == 403
+    service.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_consent_audit_log_is_append_only(client: AsyncClient, auth_headers: dict, tmp_db_path: str):
     """Verify that audit logs cannot be deleted or modified — append-only (REQ-11)."""
     import aiosqlite

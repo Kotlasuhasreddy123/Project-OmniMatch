@@ -23,6 +23,23 @@ MAX_AUDIO_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
 ALLOWED_MIME_TYPES = {"audio/wav", "audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg"}
 
 
+async def _has_active_consent(db: aiosqlite.Connection, session_id: str, user_id: str) -> bool:
+    """Check the latest consent and reject ambiguous historical ownership."""
+    async with db.execute(
+        """SELECT a.action FROM audit_log a
+           WHERE a.session_id = ? AND a.user_id = ?
+           AND a.action IN ('CONSENT_GRANTED', 'CONSENT_REVOKED')
+           AND EXISTS (SELECT 1 FROM session_owners s
+                       WHERE s.session_id=a.session_id AND s.user_id=a.user_id)
+           AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.session_id=a.session_id
+                           AND (i.owner_id IS NULL OR i.owner_id != a.user_id))
+           ORDER BY a.rowid DESC LIMIT 1""",
+        (session_id, user_id),
+    ) as cursor:
+        latest = await cursor.fetchone()
+    return latest is not None and latest['action'] == 'CONSENT_GRANTED'
+
+
 @router.post("/transcribe", response_model=TranscriptionResponse, status_code=status.HTTP_200_OK)
 async def transcribe_audio(
     request: Request,
@@ -47,19 +64,7 @@ async def transcribe_audio(
     # Authentication alone is never evidence of consent.
     if not session_id.strip():
         raise HTTPException(status_code=422, detail="session_id is required")
-    async with db.execute(
-        """SELECT a.action FROM audit_log a
-           WHERE a.session_id = ? AND a.user_id = ?
-           AND a.action IN ('CONSENT_GRANTED', 'CONSENT_REVOKED')
-           AND EXISTS (SELECT 1 FROM session_owners s
-                       WHERE s.session_id=a.session_id AND s.user_id=a.user_id)
-           AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.session_id=a.session_id
-                           AND (i.owner_id IS NULL OR i.owner_id != a.user_id))
-           ORDER BY a.rowid DESC LIMIT 1""",
-        (session_id, current_user.sub),
-    ) as cursor:
-        latest = await cursor.fetchone()
-    if latest is None or latest["action"] != "CONSENT_GRANTED":
+    if not await _has_active_consent(db, session_id, current_user.sub):
         raise HTTPException(status_code=403, detail="Active session consent is required")
 
     content_type = (request.headers.get("content-type") or "").split(";", 1)[0].lower()
@@ -81,6 +86,9 @@ async def transcribe_audio(
     audio_buffer.seek(0)
 
     try:
+        # Consent may have been revoked while the upload was in progress.
+        if not await _has_active_consent(db, session_id, current_user.sub):
+            raise HTTPException(status_code=403, detail="Active session consent is required")
         service = get_transcription_service(settings.whisper_model)
         result = await bounded_inference(lambda: service.transcribe_buffer(audio_buffer))
     except HTTPException:
