@@ -5,7 +5,7 @@
 
 import { renderHook, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { useAudioCapture } from "@/hooks/useAudioCapture";
+import { RECORDING_LIMIT_MS, useAudioCapture } from "@/hooks/useAudioCapture";
 
 const mockGetUserMedia = jest.fn();
 const mockMediaRecorder = {
@@ -121,5 +121,20 @@ describe("useAudioCapture — consent gate (REQ-01)", () => {
     act(() => { oldStop?.(); });
     expect(complete).not.toHaveBeenCalled();
     expect(result.current.recordingState).toBe("recording");
+  });
+
+  it("stops an active recording before the five-minute server limit", async () => {
+    jest.useFakeTimers();
+    try {
+      mockGetUserMedia.mockResolvedValueOnce({ getTracks: () => [{ stop: jest.fn() }] });
+      const { result } = renderHook(() => useAudioCapture({ consentGranted: true }));
+      await act(async () => { await result.current.startRecording(); });
+      mockMediaRecorder.state = "recording";
+      act(() => { jest.advanceTimersByTime(RECORDING_LIMIT_MS); });
+      expect(mockMediaRecorder.stop).toHaveBeenCalledTimes(1);
+      expect(result.current.recordingState).toBe("processing");
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

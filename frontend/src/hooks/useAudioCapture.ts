@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type RecordingState = "idle" | "requesting" | "recording" | "processing" | "error";
+// Leave a small margin below the backend's five-minute decoded-audio limit.
+export const RECORDING_LIMIT_MS = 295_000;
 
 interface UseAudioCaptureOptions {
   /** Must be true before any microphone access is attempted. */
@@ -42,11 +44,14 @@ export function useAudioCapture({
   const requestRef = useRef(0);
   const pendingRef = useRef(false);
   const discardRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   consentRef.current = consentGranted;
 
   useEffect(() => {
     if (consentGranted) return;
     requestRef.current += 1;
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
+    timerRef.current = null;
     pendingRef.current = false;
     discardRef.current = true;
     chunksRef.current = [];
@@ -62,6 +67,8 @@ export function useAudioCapture({
     return () => {
       consentRef.current = false;
       requestRef.current += 1;
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      timerRef.current = null;
       discardRef.current = true;
       chunksRef.current = [];
       if (mediaRecorderRef.current?.state !== "inactive") mediaRecorderRef.current?.stop();
@@ -118,6 +125,10 @@ export function useAudioCapture({
       };
 
       recorder.onstop = () => {
+        if (requestId === requestRef.current && timerRef.current !== null) {
+          clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
         // Release microphone access before invoking application callbacks.
         stream.getTracks().forEach((t) => t.stop());
         if (streamRef.current === stream) streamRef.current = null;
@@ -131,6 +142,12 @@ export function useAudioCapture({
 
       recorder.start(3000); // emit chunk every 3 seconds
       setRecordingState("recording");
+      timerRef.current = setTimeout(() => {
+        if (requestId === requestRef.current && recorder.state === "recording") {
+          recorder.stop();
+          setRecordingState("processing");
+        }
+      }, RECORDING_LIMIT_MS);
     } catch (err) {
       if (requestId !== requestRef.current) return;
       streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -149,6 +166,8 @@ export function useAudioCapture({
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
     ) {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      timerRef.current = null;
       mediaRecorderRef.current.stop();
       setRecordingState("processing");
     }

@@ -83,6 +83,8 @@ If your existing installation uses another frontend port, pass its address to th
 
 Start a session, grant consent and read a fictional example: “The patient has asthma and uses albuterol. The patient denies COPD.” Review the transcript, approve the patient's confirmed terms, and complete the visit. Open the inbox and inspect study suggestions and missing information. Results depend on the indexed sample catalog; the repo contains three invented studies, not all clinical trials. Try repeated and negated conditions to check the context behavior. Human approval is required before matching.
 
+The browser attempts to stop each recording at 4 minutes 55 seconds, leaving a margin below the backend's five-minute decoded-audio limit. Stop sooner when possible: a suspended or background browser tab can delay its timer. Use another visit with the same fictional patient ID for a follow-up; verify each transcript separately.
+
 To sign out, open the round account icon in the navigation and choose **Sign out**. An unsent draft remains in the current browser tab for the same account, but is cleared if another account signs in. Saved visits remain in the account's inbox. If sign-out reports an error, the provider session may still be active; retry before sharing the browser.
 
 ## Models and data
