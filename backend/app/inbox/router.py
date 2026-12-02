@@ -131,10 +131,13 @@ async def _run_matching_and_store(
         async with aiosqlite.connect(db_path) as db:
             # Serialize completion retries without changing historical records.
             await db.execute('BEGIN IMMEDIATE')
-            existing = await db.execute('SELECT id FROM inbox_items WHERE session_id = ?', (session_id,))
-            if await existing.fetchone():
+            existing = await db.execute('SELECT owner_id FROM inbox_items WHERE session_id = ?', (session_id,))
+            saved_owners = await existing.fetchall()
+            if saved_owners:
                 await db.rollback()
-                return True
+                # A historical collision is not a successful completion for
+                # this account. Retain the job payload for investigation.
+                return all(row[0] == owner_id and owner_id is not None for row in saved_owners)
             await db.execute(
                 """
                 INSERT INTO inbox_items

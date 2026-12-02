@@ -8,6 +8,8 @@ The inbox lists unfinished jobs belonging to the signed-in account, without show
 
 Visit history is built from account-owned inbox records. Older installations may also contain a legacy timeline aggregate that has no reliable account attribution and may combine fictional labels used by different accounts. New visits no longer write to that aggregate; existing rows are retained untouched for recovery and are not exposed by the timeline API. Do not use the legacy table for matching or account history.
 
+Historical inbox records can also predate matching jobs. Enqueue rejects a session ID already present under another or unknown owner. If such a collision appears after enqueue, the worker does not count the other account's item as success; it retains the approved job payload for retry or investigation. This is a defensive check for inconsistent or legacy data, not proof of isolation across every deployment.
+
 Run `python -m pytest backend/tests/test_matching_jobs.py -q` in the configured backend environment. Tests use disposable SQLite files and synthetic cases. They include concurrent workers, explicit retry, account isolation, cancelling a worker and killing a separate worker process before recovering after lease expiry. These do not prove performance or fault tolerance across multiple machines.
 
 Fictional clinician testing uses locally signed test-only identities with `example.invalid` addresses and mocked provider/email services. It does not create real inboxes, exercise live WorkOS email delivery, verify a professional license, collect user feedback, or replace an independent clinical evaluation.

@@ -10,6 +10,7 @@ import pytest
 from app.inbox.jobs import enqueue_job, process_due_jobs, process_job, MAX_ATTEMPTS
 from app.models.schemas import SessionCompleteRequest
 from app.trials import qdrant_service
+from fastapi import HTTPException
 
 
 def visit():
@@ -17,6 +18,41 @@ def visit():
         'approved_entities': [
             {'term': 'asthma', 'entity_type': 'DISEASE', 'confidence': .9, 'status': 'approved'},
             {'term': 'diabetes', 'entity_type': 'DISEASE', 'confidence': .9, 'status': 'rejected'}]})
+
+
+@pytest.mark.asyncio
+async def test_historical_session_collision_never_completes_for_other_owner(tmp_db_path, client, monkeypatch):
+    from app.inbox.router import _run_matching_and_store
+    monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': AsyncMock(return_value=[])})())
+    async with aiosqlite.connect(tmp_db_path) as db:
+        await db.execute("""INSERT INTO inbox_items
+            (id, session_id, created_at, status, matches_json, approved_entities, owner_id)
+            VALUES ('old-item', 'job-visit', '2026-01-01', 'unread', '[]', '[]', 'other-owner')""")
+        await db.commit()
+    with pytest.raises(HTTPException) as error:
+        await enqueue_job(tmp_db_path, visit(), 'test_staff')
+    assert error.value.status_code == 404
+    assert not await _run_matching_and_store('job-visit', visit().approved_entities, [], tmp_db_path,
+                                             'DEMO-JOB', 'test_staff')
+    async with aiosqlite.connect(tmp_db_path) as db:
+        assert (await (await db.execute('SELECT COUNT(*) FROM matching_jobs')).fetchone())[0] == 0
+        assert (await (await db.execute('SELECT owner_id FROM inbox_items')).fetchone())[0] == 'other-owner'
+
+
+@pytest.mark.asyncio
+async def test_late_collision_preserves_queued_findings(tmp_db_path, client, monkeypatch):
+    monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': AsyncMock(return_value=[])})())
+    await enqueue_job(tmp_db_path, visit(), 'test_staff')
+    async with aiosqlite.connect(tmp_db_path) as db:
+        await db.execute("""INSERT INTO inbox_items
+            (id, session_id, created_at, status, matches_json, approved_entities, owner_id)
+            VALUES ('old-item', 'job-visit', '2026-01-01', 'unread', '[]', '[]', 'other-owner')""")
+        await db.commit()
+    assert not await process_job(tmp_db_path, 'job-visit')
+    async with aiosqlite.connect(tmp_db_path) as db:
+        state, payload = await (await db.execute('SELECT state, payload_json FROM matching_jobs')).fetchone()
+        assert state == 'queued'
+        assert json.loads(payload)['approved_entities'][0]['term'] == 'asthma'
 
 
 @pytest.mark.asyncio

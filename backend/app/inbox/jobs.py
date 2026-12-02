@@ -33,6 +33,13 @@ async def enqueue_job(db_path: str, body: SessionCompleteRequest, owner_id: str)
     now = time.time()
     async with aiosqlite.connect(db_path) as db:
         await db.execute('BEGIN IMMEDIATE')
+        # Historical inbox records may predate matching jobs. Never accept a
+        # session ID already associated with another account (or no owner).
+        cursor = await db.execute('SELECT owner_id FROM inbox_items WHERE session_id = ?', (body.session_id,))
+        saved_owners = await cursor.fetchall()
+        if any(row[0] != owner_id for row in saved_owners):
+            await db.rollback()
+            raise HTTPException(404, 'Visit not found in your account.')
         cursor = await db.execute('SELECT owner_id, state FROM matching_jobs WHERE session_id = ?', (body.session_id,))
         existing = await cursor.fetchone()
         if existing and existing[0] != owner_id:
