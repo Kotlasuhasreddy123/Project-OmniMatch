@@ -16,3 +16,11 @@ test('a fictional or malformed study ID never creates a registry link', () => {
   expect(screen.getByText('Not available')).toBeVisible();
   expect(screen.queryByRole('link', {name:'Open the ClinicalTrials.gov record'})).not.toBeInTheDocument();
 });
+test('labels criterion links as automatic rather than independently verified', () => {
+  render(<TrialTrustPanel freshness={freshness} nctId="DEMO-1" criterionEvidence={[{
+    entity_term:'asthma', criterion_text:'Asthma', excerpt_sha256:'abc', start_char:0, end_char:6, human_verified:true,
+  }]} />);
+  expect(screen.getByRole('list', {name:'Automatically linked approved terms'})).toBeVisible();
+  expect(screen.getByText(/Links are generated automatically/)).toBeVisible();
+  expect(screen.queryByText('verified')).not.toBeInTheDocument();
+});

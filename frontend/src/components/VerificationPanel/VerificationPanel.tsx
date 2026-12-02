@@ -26,15 +26,15 @@ export function VerificationPanel({
 }: VerificationPanelProps) {
   const [localEntities, setLocalEntities] = useState<ClinicalEntity[]>(entities);
 
-  const handleApprove = useCallback((term: string) => {
+  const handleApprove = useCallback((index: number) => {
     setLocalEntities((prev) =>
-      prev.map((e) => (e.term === term ? { ...e, status: "approved" } : e))
+      prev.map((e, i) => (i === index && !e.negated && e.context === "patient" ? { ...e, status: "approved" } : e))
     );
   }, []);
 
-  const handleReject = useCallback((term: string) => {
+  const handleReject = useCallback((index: number) => {
     setLocalEntities((prev) =>
-      prev.map((e) => (e.term === term ? { ...e, status: "rejected" } : e))
+      prev.map((e, i) => (i === index && !e.negated && e.context === "patient" ? { ...e, status: "rejected" } : e))
     );
   }, []);
 
@@ -50,14 +50,15 @@ export function VerificationPanel({
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
-    await onSubmit(localEntities.filter((e) => e.status === "approved"));
+    await onSubmit(localEntities.filter((e) => e.status === "approved" && !e.negated && e.context === "patient"));
   };
 
-  const affirmedEntities = localEntities.filter(
-    (e) => !e.negated && e.context === "patient"
+  const indexedEntities = localEntities.map((entity, index) => ({ entity, index }));
+  const affirmedEntities = indexedEntities.filter(
+    ({ entity: e }) => !e.negated && e.context === "patient"
   );
-  const excludedEntities = localEntities.filter(
-    (e) => e.negated || e.context !== "patient"
+  const excludedEntities = indexedEntities.filter(
+    ({ entity: e }) => e.negated || e.context !== "patient"
   );
 
   return (
@@ -74,6 +75,9 @@ export function VerificationPanel({
           Review the AI-extracted clinical entities below. Approve entities to
           include them in the trial search query. Rejected terms are excluded
           from the database query.
+        </p>
+        <p className="mt-2 text-sm text-gray-600">
+          If a term appears more than once in the note, we do not attach an automatic evidence location because the mentions may have different meanings. Review the original note.
         </p>
       </div>
 
@@ -107,12 +111,12 @@ export function VerificationPanel({
             role="list"
             aria-label="Clinical entities pending review"
           >
-            {affirmedEntities.map((entity) => (
-              <div key={entity.term} role="listitem">
+            {affirmedEntities.map(({ entity, index }) => (
+              <div key={index} role="listitem">
                 <EntityChip
                   entity={entity}
-                  onApprove={handleApprove}
-                  onReject={handleReject}
+                  onApprove={() => handleApprove(index)}
+                  onReject={() => handleReject(index)}
                 />
               </div>
             ))}
@@ -138,12 +142,12 @@ export function VerificationPanel({
             role="list"
             aria-label="Automatically excluded entities"
           >
-            {excludedEntities.map((entity) => (
-              <div key={entity.term} role="listitem">
+            {excludedEntities.map(({ entity, index }) => (
+              <div key={index} role="listitem">
                 <EntityChip
                   entity={entity}
-                  onApprove={handleApprove}
-                  onReject={handleReject}
+                  onApprove={() => handleApprove(index)}
+                  onReject={() => handleReject(index)}
                 />
               </div>
             ))}

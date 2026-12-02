@@ -18,21 +18,28 @@ export async function buildEvidenceSpans(
   transcript: string,
   entities: ClinicalEntity[]
 ): Promise<EvidenceSpan[]> {
-  const normalizedTranscript = transcript.toLocaleLowerCase();
   const approved = entities.filter(
     (entity) => entity.status === "approved" && !entity.negated && entity.context === "patient"
   );
 
   return Promise.all(
     approved.flatMap((entity) => {
-      const start = normalizedTranscript.indexOf(entity.term.toLocaleLowerCase());
-      if (start < 0) return [];
-      const end = start + entity.term.length;
+      // A repeated term could refer to different people or negated statements.
+      // Without an explicitly selected source span, do not guess which one was approved.
+      const escaped = entity.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!escaped) return [];
+      const occurrences = Array.from(transcript.matchAll(
+        new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "giu")
+      ));
+      if (occurrences.length !== 1 || occurrences[0].index === undefined) return [];
+      const start = occurrences[0].index;
+      const end = start + occurrences[0][0].length;
       return [{ entity, start, end }];
     }).map(async ({ entity, start, end }) => ({
       entity_term: entity.term,
-      start_char: start,
-      end_char: end,
+      // JavaScript offsets count UTF-16 units; the backend uses Unicode code points.
+      start_char: Array.from(transcript.slice(0, start)).length,
+      end_char: Array.from(transcript.slice(0, end)).length,
       excerpt_sha256: await sha256(transcript.slice(start, end)),
       confidence: entity.confidence,
       human_verified: true,

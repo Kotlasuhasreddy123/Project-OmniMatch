@@ -47,14 +47,14 @@ export function TrialTrustPanel({ freshness, criterionEvidence, nctId }: TrialTr
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           Evidence from approved terms
         </h4>
+        <p className="mt-1 text-xs text-gray-600">Links are generated automatically, including in older visits. Check the original note and study criterion; a link does not confirm eligibility.</p>
         {criterionEvidence.length === 0 ? (
           <p className="mt-1 text-sm text-gray-600">No approved transcript anchor was available for a matched criterion.</p>
         ) : (
-          <ul className="mt-2 space-y-1" aria-label="Human verified criterion evidence">
+          <ul className="mt-2 space-y-1" aria-label="Automatically linked approved terms">
             {criterionEvidence.map((evidence) => (
               <li key={`${evidence.criterion_text}-${evidence.excerpt_sha256}`} className="text-sm text-gray-700">
-                <span className="font-medium">{evidence.entity_term}</span> supports {evidence.criterion_text}
-                <span className="ml-1 text-xs text-green-700">verified</span>
+                <span className="font-medium">{evidence.entity_term}</span> is linked to {evidence.criterion_text}
               </li>
             ))}
           </ul>

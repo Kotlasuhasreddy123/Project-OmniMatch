@@ -142,4 +142,17 @@ describe("VerificationPanel — REQ-04, TEST-03", () => {
     const hasAsthma = submittedEntities.some((e) => e.term === "asthma");
     expect(hasAsthma).toBe(false);
   });
+
+  it("approves only the selected patient entry when a term also appears in family history", async () => {
+    const entries: ClinicalEntity[] = [
+      { ...testEntities[0], term: 'asthma', context: 'patient' },
+      { ...testEntities[0], term: 'asthma', context: 'family' },
+      { ...testEntities[0], term: 'asthma', negated: true },
+    ];
+    render(<VerificationPanel entities={entries} sessionId="same-term" onSubmit={mockOnSubmit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Approve entity: asthma' }));
+    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+    await waitFor(() => expect(mockOnSubmit).toHaveBeenCalled());
+    expect(mockOnSubmit.mock.calls[0][0]).toEqual([{ ...entries[0], status: 'approved' }]);
+  });
 });
