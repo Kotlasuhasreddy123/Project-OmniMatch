@@ -176,6 +176,21 @@ def test_oversized_decoded_audio_never_reaches_whisper(monkeypatch):
     model.transcribe.assert_not_called()
 
 
+def test_missing_or_invalid_word_confidence_is_not_reported_as_certain(monkeypatch):
+    np = pytest.importorskip('numpy')
+    from app.transcription import whisper_service
+    model = MagicMock()
+    model.transcribe.return_value = {'text': 'one two three', 'segments': [{'words': [
+        {'word': 'one'}, {'word': 'two', 'probability': float('nan')},
+        {'word': 'three', 'probability': .75},
+    ]}]}
+    monkeypatch.setattr(whisper_service, 'get_whisper_model', lambda *a: model)
+    monkeypatch.setattr(whisper_service.subprocess, 'run', lambda *a, **k:
+        SimpleNamespace(stdout=np.zeros(160, dtype=np.float32).tobytes()))
+    result = whisper_service.TranscriptionService().transcribe_buffer(io.BytesIO(b'synthetic'))
+    assert [word['confidence'] for word in result['word_confidences']] == [None, None, .75]
+
+
 def test_audio_playlist_cannot_fetch_network_content(monkeypatch):
     pytest.importorskip('numpy')
     import shutil

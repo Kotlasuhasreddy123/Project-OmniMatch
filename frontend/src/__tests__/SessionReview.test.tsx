@@ -25,7 +25,7 @@ jest.mock("@/lib/apiClient", () => ({
 test("clinician correction is used for entity extraction before navigation", async () => {
   (transcribeAudio as jest.Mock).mockResolvedValue({
     transcription: "I have diabtes and take metformin.",
-    word_confidences: [],
+    word_confidences: ["I", "have", "diabtes", "and", "take", "metformin."].map((word) => ({ word, confidence: 0.9 })),
   });
   (extractEntities as jest.Mock).mockResolvedValue({ entities: [] });
   render(<SessionPage />);
@@ -39,11 +39,13 @@ test("clinician correction is used for entity extraction before navigation", asy
     target: { value: "I have diabetes and take metformin." },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save corrected transcript" }));
+  expect(screen.queryByTitle(/Confidence:/)).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('textbox', { name: 'PATIENT ID' }), { target: { value: 'DEMO-REVIEW' } });
   fireEvent.click(screen.getByRole("button", { name: "Extract entities from reviewed transcript" }));
 
   await waitFor(() => {
     expect(extractEntities).toHaveBeenCalledWith("I have diabetes and take metformin.", "review-test");
     expect(push).toHaveBeenCalledWith("/verify");
+    expect(JSON.parse(sessionStorage.getItem("omni_word_confidences") || "null")).toEqual([]);
   });
 });

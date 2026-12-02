@@ -4,6 +4,8 @@
 
 The backend now defaults to the multilingual `small` checkpoint. `base` remains a faster, smaller option; existing installations must change their own WHISPER_MODEL setting to use small. OpenAI trained this model family on 680,000 hours of internet audio paired with transcripts across English and other languages. We download the published weights and run inference locally. We have not fine-tuned Whisper on our conversations, patient records or synthetic demo scripts. This is a general speech model, so medical names, accents and noisy recordings still need transcription review.
 
+Word coloring is an aid to review, not proof that a transcription is correct. Each displayed score is associated with its individual occurrence only when all returned word tokens align with the transcript. If alignment fails, colors are withheld. Missing or invalid scores are shown without a color, and editing the transcript clears the old scores. Review the whole note, including uncolored and high-scoring words.
+
 Source: [Whisper model card](https://github.com/openai/whisper/blob/main/model-card.md). The exact original recordings are not supplied as an OmniMatch dataset. A trained speech model is not evidence of accuracy on a particular clinic's recordings.
 
 ## 2. Study retrieval: all-MiniLM-L6-v2

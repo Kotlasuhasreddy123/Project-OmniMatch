@@ -69,6 +69,7 @@ export default function SessionPage() {
 
   const handleTranscriptCorrected = useCallback((corrected: string) => {
     setTranscription(corrected);
+    setWordConfidences([]);
   }, []);
 
   const handleProceed = useCallback(async () => {

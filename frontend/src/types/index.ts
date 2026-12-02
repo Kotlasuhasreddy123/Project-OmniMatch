@@ -29,7 +29,7 @@ export interface ConsentResponse { logged: boolean; audit_id: string; timestamp:
 // Transcription — NEW: word_confidences for heatmap (Feature 6)
 // ---------------------------------------------------------------------------
 
-export interface WordConfidence { word: string; confidence: number; start_time?: number; }
+export interface WordConfidence { word: string; confidence: number | null; start_time?: number; }
 
 export interface TranscriptionResponse {
   transcription: string;

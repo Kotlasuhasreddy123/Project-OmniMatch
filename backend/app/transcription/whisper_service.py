@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import subprocess
 import time
 from functools import lru_cache
@@ -105,9 +106,12 @@ class TranscriptionService:
         word_confidences = []
         for segment in result.get("segments", []):
             for word_info in segment.get("words", []):
+                probability = word_info.get("probability")
+                if not isinstance(probability, (int, float)) or not math.isfinite(probability) or not 0 <= probability <= 1:
+                    probability = None
                 word_confidences.append({
                     "word": word_info.get("word", "").strip(),
-                    "confidence": round(float(word_info.get("probability", 1.0)), 3),
+                    "confidence": round(float(probability), 3) if probability is not None else None,
                     "start_time": round(float(word_info.get("start", 0.0)), 2),
                 })
 

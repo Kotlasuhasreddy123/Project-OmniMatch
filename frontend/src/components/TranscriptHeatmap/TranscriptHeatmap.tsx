@@ -14,7 +14,7 @@ import { Edit3, CheckCircle2 } from "lucide-react";
 
 interface WordConfidence {
   word: string;
-  confidence: number;
+  confidence: number | null;
   start_time?: number;
 }
 
@@ -36,9 +36,17 @@ export function TranscriptHeatmap({
   const [editedText, setEditedText] = useState(transcription);
   const [saved, setSaved] = useState(false);
 
-  const lowConfidenceCount = wordConfidences.filter(
-    (w) => w.confidence < LOW_CONFIDENCE_THRESHOLD
-  ).length;
+  const words = transcription.split(/(\s+)/);
+  const tokens = words.filter((word) => word && !/^\s+$/.test(word));
+  const normalize = (word: string) => word.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  // Confidence belongs to an occurrence, not a word spelling. If the model's
+  // tokens cannot be aligned exactly, withhold colors rather than guess.
+  const aligned = tokens.length === wordConfidences.length && tokens.every(
+    (word, index) => normalize(word) !== "" && normalize(word) === normalize(wordConfidences[index].word)
+  );
+  const lowConfidenceCount = aligned ? wordConfidences.filter(
+    (w) => w.confidence !== null && w.confidence < LOW_CONFIDENCE_THRESHOLD
+  ).length : 0;
 
   const handleSave = useCallback(() => {
     onCorrected?.(editedText);
@@ -46,12 +54,7 @@ export function TranscriptHeatmap({
     setEditMode(false);
   }, [editedText, onCorrected]);
 
-  // Build word-highlighted display
-  const confidenceMap = new Map(
-    wordConfidences.map((w) => [w.word.toLowerCase().replace(/[^a-z]/g, ""), w.confidence])
-  );
-
-  const words = transcription.split(/(\s+)/);
+  let tokenIndex = 0;
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-5 space-y-3">
@@ -84,7 +87,7 @@ export function TranscriptHeatmap({
       </div>
 
       {/* Legend */}
-      {wordConfidences.length > 0 && (
+      {aligned && wordConfidences.length > 0 && (
         <div className="flex flex-wrap gap-3 text-xs text-gray-500">
           <span className="flex items-center gap-1">
             <span className="inline-block h-3 w-3 rounded bg-green-100" aria-hidden="true" /> High confidence (&gt;70%)
@@ -97,6 +100,8 @@ export function TranscriptHeatmap({
           </span>
         </div>
       )}
+      {wordConfidences.length > 0 && <p className="text-xs text-gray-600">Scores are model indicators, not proof that a word is correct. Review the whole transcript; uncolored words have no usable score.</p>}
+      {wordConfidences.length > 0 && !aligned && <p className="text-xs text-gray-600">Word scores could not be aligned with this transcript. Review the entire note.</p>}
 
       {/* Heatmap display (read mode) */}
       {!editMode && (
@@ -105,20 +110,20 @@ export function TranscriptHeatmap({
           aria-label="Transcription with confidence highlighting"
         >
           {words.map((segment, i) => {
-            if (/^\s+$/.test(segment)) return segment;
-            const key = segment.toLowerCase().replace(/[^a-z]/g, "");
-            const conf = confidenceMap.get(key);
+            if (!segment || /^\s+$/.test(segment)) return segment;
+            const conf = aligned ? wordConfidences[tokenIndex]?.confidence : null;
+            tokenIndex += 1;
             return (
               <span
                 key={i}
-                title={conf !== undefined ? `Confidence: ${Math.round(conf * 100)}%` : undefined}
+                title={conf != null ? `Confidence: ${Math.round(conf * 100)}%` : undefined}
                 className={clsx(
                   "rounded px-0.5",
-                  conf !== undefined && conf < VERY_LOW_CONFIDENCE_THRESHOLD
+                  conf != null && conf < VERY_LOW_CONFIDENCE_THRESHOLD
                     ? "bg-red-200 text-red-800"
-                    : conf !== undefined && conf < LOW_CONFIDENCE_THRESHOLD
+                    : conf != null && conf < LOW_CONFIDENCE_THRESHOLD
                     ? "bg-amber-200 text-amber-800"
-                    : conf !== undefined
+                    : conf != null
                     ? "bg-green-50"
                     : ""
                 )}
