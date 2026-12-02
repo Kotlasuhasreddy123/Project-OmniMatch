@@ -95,6 +95,15 @@ export function useAudioCapture({
     setRecordingState("requesting");
 
     try {
+      if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+        throw new Error("This browser cannot record audio. Use a written visit note or another browser.");
+      }
+      // These containers are also accepted by the backend audio endpoint.
+      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"]
+        .find((type) => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) {
+        throw new Error("This browser does not support a compatible recording format. Use a written visit note or another browser.");
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -109,10 +118,6 @@ export function useAudioCapture({
       }
 
       streamRef.current = stream;
-
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : "audio/webm";
 
       const recorder = new MediaRecorder(stream, { mimeType });
       mediaRecorderRef.current = recorder;

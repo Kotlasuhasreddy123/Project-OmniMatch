@@ -122,6 +122,7 @@ Do not use `docker compose down -v` unless you intentionally want to remove the 
 - Docker not ready: start Docker Desktop/Engine and confirm `docker info` works.
 - Port already allocated: run `docker compose ps` in your other checkout and stop its containers first.
 - Recording blocked: enable consent, allow browser microphone permission, and open the localhost URL.
+- Unsupported recording format: the browser must support one of the WebM, MP4 or Ogg formats accepted by the backend. Try another browser or use the written-note option. Format selection is covered by simulated browser tests; actual browser and microphone compatibility must be checked on each device.
 - Model download/warm-up failure: check internet access, available memory/disk and `docker compose logs --tail=100 backend`. Fix the cause and restart the backend.
 - No study suggestions: confirm terms were approved and check the limited catalog. A missing result does not rule out real research opportunities.
 - Slow transcription: use shorter recordings and close memory-intensive apps. Increasing Whisper model size requires more memory and time and must be tested separately.

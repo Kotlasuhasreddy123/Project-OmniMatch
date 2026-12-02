@@ -27,6 +27,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (global as any).MediaRecorder.isTypeSupported.mockReturnValue(true);
   mockMediaRecorder.state = "inactive";
   mockMediaRecorder.onstop = null;
   mockMediaRecorder.ondataavailable = null;
@@ -136,5 +137,23 @@ describe("useAudioCapture — consent gate (REQ-01)", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("uses a supported MP4 format when WebM is unavailable", async () => {
+    const stream = { getTracks: () => [{ stop: jest.fn() }] };
+    mockGetUserMedia.mockResolvedValueOnce(stream);
+    (global as any).MediaRecorder.isTypeSupported.mockImplementation((type: string) => type === 'audio/mp4');
+    const { result } = renderHook(() => useAudioCapture({ consentGranted: true }));
+    await act(async () => { await result.current.startRecording(); });
+    expect((global as any).MediaRecorder).toHaveBeenCalledWith(stream, { mimeType: 'audio/mp4' });
+    expect(result.current.recordingState).toBe('recording');
+  });
+
+  it("explains unsupported formats without opening the microphone", async () => {
+    (global as any).MediaRecorder.isTypeSupported.mockReturnValue(false);
+    const { result } = renderHook(() => useAudioCapture({ consentGranted: true }));
+    await act(async () => { await result.current.startRecording(); });
+    expect(mockGetUserMedia).not.toHaveBeenCalled();
+    expect(result.current.error).toMatch(/written visit note or another browser/i);
   });
 });
