@@ -95,6 +95,10 @@ export default function SessionPage() {
 
   const isProcessing = step === "transcribing" || step === "extracting";
 
+  if (!sessionId) {
+    return <p role="status" className="mx-auto max-w-3xl py-8">Checking your account access…</p>;
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <header className="page-header">

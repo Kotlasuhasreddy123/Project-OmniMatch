@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SessionPage from "@/app/session/page";
 import { extractEntities, transcribeAudio } from "@/lib/apiClient";
+import { getCurrentUser } from "@/lib/auth";
 
 const push = jest.fn();
+const replace = jest.fn();
 
-jest.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: jest.fn() }) }));
-jest.mock("@/lib/auth", () => ({ getCurrentUser: () => ({ sub: "clinical_staff" }) }));
+jest.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
+jest.mock("@/lib/auth", () => ({ getCurrentUser: jest.fn(() => ({ sub: "clinical_staff" })) }));
 jest.mock("@/lib/session", () => ({ getOrCreateSessionId: () => "review-test" }));
 jest.mock("@/hooks/useConsent", () => ({
   useConsent: () => ({ consentGranted: true, toggleConsent: jest.fn(), isLogging: false, error: null }),
@@ -21,6 +23,15 @@ jest.mock("@/lib/apiClient", () => ({
   transcribeAudio: jest.fn(),
   extractEntities: jest.fn(),
 }));
+
+test("does not show visit controls when there is no signed-in user", () => {
+  (getCurrentUser as jest.Mock).mockReturnValueOnce(null);
+  render(<SessionPage />);
+  expect(replace).toHaveBeenCalledWith('/login');
+  expect(screen.getByRole('status')).toHaveTextContent('Checking your account access');
+  expect(screen.queryByRole('heading', { name: 'New visit' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Finish synthetic recording' })).not.toBeInTheDocument();
+});
 
 test("clinician correction is used for entity extraction before navigation", async () => {
   (transcribeAudio as jest.Mock).mockResolvedValue({
