@@ -48,9 +48,14 @@ async def transcribe_audio(
     if not session_id.strip():
         raise HTTPException(status_code=422, detail="session_id is required")
     async with db.execute(
-        """SELECT action FROM audit_log WHERE session_id = ? AND user_id = ?
-           AND action IN ('CONSENT_GRANTED', 'CONSENT_REVOKED')
-           ORDER BY rowid DESC LIMIT 1""",
+        """SELECT a.action FROM audit_log a
+           WHERE a.session_id = ? AND a.user_id = ?
+           AND a.action IN ('CONSENT_GRANTED', 'CONSENT_REVOKED')
+           AND EXISTS (SELECT 1 FROM session_owners s
+                       WHERE s.session_id=a.session_id AND s.user_id=a.user_id)
+           AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.session_id=a.session_id
+                           AND (i.owner_id IS NULL OR i.owner_id != a.user_id))
+           ORDER BY a.rowid DESC LIMIT 1""",
         (session_id, current_user.sub),
     ) as cursor:
         latest = await cursor.fetchone()

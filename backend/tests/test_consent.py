@@ -106,6 +106,22 @@ async def test_audio_requires_active_consent(client: AsyncClient, auth_headers: 
 
 
 @pytest.mark.asyncio
+async def test_audio_rejects_ambiguous_historical_session(client, auth_headers, silent_wav_bytes, tmp_db_path):
+    import sqlite3
+
+    session = 'ambiguous-audio'
+    assert (await client.post('/api/v1/consent', headers=auth_headers,
+                              json={'session_id': session, 'action': 'CONSENT_GRANTED'})).status_code == 200
+    with sqlite3.connect(tmp_db_path) as db:
+        db.execute("""INSERT INTO inbox_items
+            (id, session_id, created_at, status, matches_json, approved_entities, owner_id)
+            VALUES ('legacy', ?, '2026-01-01', 'unread', '[]', '[]', 'other-owner')""", (session,))
+    response = await client.post(f'/api/v1/audio/transcribe?session_id={session}', content=silent_wav_bytes,
+                                 headers={**auth_headers, 'Content-Type': 'audio/wav'})
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
 async def test_consent_audit_log_is_append_only(client: AsyncClient, auth_headers: dict, tmp_db_path: str):
     """Verify that audit logs cannot be deleted or modified — append-only (REQ-11)."""
     import aiosqlite

@@ -10,6 +10,8 @@ Visit history is built from account-owned inbox records. Older installations may
 
 Historical inbox records can also predate matching jobs. Session ownership checks and enqueue reject a session ID if any matching record belongs to another or unknown owner, including duplicate historical records with mixed owners. The claim is serialized with inbox writes. If such a collision appears after enqueue, the worker does not count the other account's item as success; it retains the approved job payload for retry or investigation. This is a defensive check for inconsistent or legacy data, not proof of isolation across every deployment.
 
+Audio transcription also requires an active consent event tied to the current session owner. If historical inbox records for that session belong to another or unknown owner, transcription is rejected even when an older consent event exists. This check does not establish that all future revocation races or provider access changes have been independently evaluated.
+
 Run `python -m pytest backend/tests/test_matching_jobs.py -q` in the configured backend environment. Tests use disposable SQLite files and synthetic cases. They include concurrent workers, explicit retry, account isolation, cancelling a worker and killing a separate worker process before recovering after lease expiry. These do not prove performance or fault tolerance across multiple machines.
 
 Fictional clinician testing uses locally signed test-only identities with `example.invalid` addresses and mocked provider/email services. It does not create real inboxes, exercise live WorkOS email delivery, verify a professional license, collect user feedback, or replace an independent clinical evaluation.
