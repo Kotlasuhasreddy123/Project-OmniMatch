@@ -202,11 +202,37 @@ PATIENT_SUBJECT_BOUNDARY = (
     r"(?=\b(?:the\s+)?patient\s+(?:herself|himself|has|is|was|denies|reports|takes|uses|does|develops)\b)"
 )
 
+_SUBJECT_BOUNDARY_RE = re.compile(r'\b(?:but|however)\b|' + PATIENT_SUBJECT_BOUNDARY)
+
 
 def subject_prefix(text: str, start: int) -> str:
     """Scope family history to the latest explicitly stated subject."""
     beginning = max(text.rfind(mark, 0, start) for mark in '.!?') + 1
-    return re.split(r'\b(?:but|however)\b|' + PATIENT_SUBJECT_BOUNDARY, text[beginning:start])[-1]
+    scope = text[beginning:start]
+    end = len(scope)
+    # Search for candidate boundary words backwards. Every alternative in the
+    # original expression starts with one of these words (or "the patient").
+    # Match against the original prefix so word boundaries and lookbehinds keep
+    # their existing meaning, including conditional patient references.
+    while end:
+        position = max(scope.rfind(word, 0, end) for word in ('but', 'however', 'patient'))
+        if position < 0:
+            break
+        match = _SUBJECT_BOUNDARY_RE.match(scope, position)
+        if match is not None:
+            return scope[match.end():]
+        if scope.startswith('patient', position):
+            before = position
+            while before and scope[before - 1].isspace():
+                before -= 1
+            if before < position and scope[max(0, before - 3):before] == 'the':
+                article = before - 3
+                if article >= 0:
+                    match = _SUBJECT_BOUNDARY_RE.match(scope, article)
+                    if match is not None:
+                        return scope[match.end():]
+        end = position
+    return scope
 
 
 def _compile_patterns(patterns: list[str]) -> list[re.Pattern]:
