@@ -110,6 +110,8 @@ docker compose start
 
 Before an update, back up your demo data and record the old Git commit. Then:
 
+The [local backup and restore guide](LOCAL_BACKUP_AND_RESTORE.md) explains how to create an encrypted SQLite archive and test a restore to a separate path. It does not encrypt the live database or back up the vector index.
+
 ```bash
 git pull --ff-only
 docker compose --env-file backend/.env up -d --build
