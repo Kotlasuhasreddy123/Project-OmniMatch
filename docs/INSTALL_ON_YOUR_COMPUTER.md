@@ -83,6 +83,8 @@ If your existing installation uses another frontend port, pass its address to th
 
 Start a session, grant consent and read a fictional example: “The patient has asthma and uses albuterol. The patient denies COPD.” Review the transcript, approve the patient's confirmed terms, and complete the visit. Open the inbox and inspect study suggestions and missing information. Results depend on the indexed sample catalog; the repo contains three invented studies, not all clinical trials. Try repeated and negated conditions to check the context behavior. Human approval is required before matching.
 
+To sign out, open the round account icon in the navigation and choose **Sign out**. An unsent draft remains in the current browser tab for the same account, but is cleared if another account signs in. Saved visits remain in the account's inbox. If sign-out reports an error, the provider session may still be active; retry before sharing the browser.
+
 ## Models and data
 
 The core speech and embedding models already have pretrained weights. Optional transformer features add the checkpoints listed in [advanced NLP and RAG](ADVANCED_NLP_AND_RAG.md). See [models and original training sources](MODELS_AND_DATA.md). Installing/downloading a model or indexing a study does not retrain it. Raw audio is processed in memory; approved demo information and inbox/audit records are stored locally. Never enter real patient identifiers or recordings in this academic installation.

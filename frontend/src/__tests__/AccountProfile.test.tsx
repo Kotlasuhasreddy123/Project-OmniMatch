@@ -1,8 +1,9 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { AccountProfile } from "@/components/AccountProfile";
 import { setToken } from "@/lib/apiClient";
-jest.mock("@/lib/passwordless", () => ({accessConfigured: true, authClient: async () => ({getUser: () => ({email: "staff@example.test", firstName: "Staff", lastName: "User"})})}));
+const mockSignOut = jest.fn();
+jest.mock("@/lib/passwordless", () => ({accessConfigured: true, authClient: async () => ({getUser: () => ({email: "staff@example.test", firstName: "Staff", lastName: "User"}), signOut: mockSignOut})}));
 jest.mock("@/lib/auth", () => ({getCurrentUser: () => ({sub: "staff", role: "CLINICAL_STAFF"})}));
 
 test("profile identifies the signed-in account without owner privileges", async () => {
@@ -11,6 +12,24 @@ test("profile identifies the signed-in account without owner privileges", async 
   fireEvent.click(profile);
   expect(screen.getByText("staff@example.test")).toBeInTheDocument();
   expect(screen.getByText("Clinical staff · Personal workspace")).toBeInTheDocument();
+});
+
+test("account menu signs out through the identity provider and clears the local token", async () => {
+  sessionStorage.setItem('omni_token', 'fictional-token');
+  mockSignOut.mockResolvedValueOnce(undefined);
+  render(<AccountProfile />);
+  fireEvent.click(await screen.findByLabelText('Signed in as staff@example.test'));
+  fireEvent.click(screen.getByRole('button', {name: 'Sign out'}));
+  await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
+  expect(sessionStorage.getItem('omni_token')).toBeNull();
+});
+
+test("account menu explains when provider sign-out fails", async () => {
+  mockSignOut.mockRejectedValueOnce(new Error('provider unavailable'));
+  render(<AccountProfile />);
+  fireEvent.click(await screen.findByLabelText('Signed in as staff@example.test'));
+  fireEvent.click(screen.getByRole('button', {name: 'Sign out'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign-out did not finish');
 });
 
 test("changing accounts clears previous visit drafts but refreshing preserves them", () => {
