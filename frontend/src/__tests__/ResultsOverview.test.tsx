@@ -104,6 +104,12 @@ test("counts criterion checks per suggestion and orders scores numerically", () 
   expect(
     screen.getByText("Needs verification").parentElement,
   ).toHaveTextContent("2");
+  const verification = screen.getByRole("region", { name: "Information to verify" });
+  expect(verification).toHaveTextContent("Lab");
+  expect(verification).toHaveTextContent("EXAMPLE");
+  expect(verification).toHaveTextContent("SECOND");
+  expect(verification).toHaveTextContent("Visit visit");
+  expect(verification).toHaveTextContent("Inclusion criterion");
   const values = screen
     .getAllByText(/\/100/)
     .map((node) => node.parentElement?.textContent);

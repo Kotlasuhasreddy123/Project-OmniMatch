@@ -20,6 +20,11 @@ export function ResultsOverview({
     item.matches.map((match) => ({ ...match, visit: item.session_id })),
   );
   const rules = matches.flatMap((match) => match.criterion_breakdown || []);
+  const unresolved = matches.flatMap((match) =>
+    (match.criterion_breakdown || [])
+      .filter((rule) => rule.verdict === "MISSING" || rule.verdict === "UNKNOWN")
+      .map((rule) => ({ study: match.nct_id, visit: match.visit, rule })),
+  );
   const groups = [
     { label: "Supporting evidence", verdict: "MET", color: "#087f70" },
     { label: "Conflicting evidence", verdict: "NOT_MET", color: "#c03651" },
@@ -66,6 +71,24 @@ export function ResultsOverview({
           </div>
         ))}
       </div>
+      {unresolved.length > 0 && (
+        <section className="visual-card mt-4" aria-label="Information to verify">
+          <h3>Information to verify next</h3>
+          <p>
+            These study criteria need more information. Check the source and the
+            visit record before deciding whether a criterion is satisfied.
+          </p>
+          <ul className="mt-3 space-y-3">
+            {unresolved.slice(0, 5).map(({ study, visit, rule }, index) => (
+              <li key={`${visit}-${study}-${index}`} className="rounded-lg border border-slate-200 p-3">
+                <strong>{rule.criterion_text}</strong>
+                <p className="text-sm">{study} · Visit {visit} · {rule.is_inclusion ? "Inclusion criterion" : "Exclusion criterion"} · {rule.verdict === "MISSING" ? "Missing" : "Needs verification"}</p>
+              </li>
+            ))}
+          </ul>
+          {unresolved.length > 5 && <p className="mt-3 text-sm">Showing 5 of {unresolved.length} checks. Open each visit for all criteria.</p>}
+        </section>
+      )}
       {ranked.length > 0 && (
         <div className="visual-card mt-4">
           <h3>Compare the review scores</h3>
