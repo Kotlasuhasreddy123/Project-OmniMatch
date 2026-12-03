@@ -11,6 +11,7 @@ test('production policy blocks plugins and external scripts while permitting the
     expect(policy).toContain("script-src 'self' 'unsafe-inline';");
     expect(policy).not.toContain('unsafe-eval');
     expect(policy).toContain('https://api.example.org');
+    expect(policy).toContain('https://api.openalex.org');
     expect(policy).not.toContain('ignored=1');
   } finally {
     Object.assign(process.env, { NODE_ENV: previousMode });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { HistoryReview } from '@/components/HistoryReview';
 import { ResultsOverview } from "@/components/InboxDashboard/ResultsOverview";
 import type { InboxItem, TrialMatch } from "@/types";
+import { ResearchPapers } from "@/components/ResearchPapers/ResearchPapers";
 
 // Deliberately invented display fixtures. Never inserted into the inbox or used as clinical rules.
 function study(
@@ -97,6 +98,7 @@ export default function PreviewPage() {
         { session_id: 'EXAMPLE-VISIT-1', approved_terms: ['asthma', 'albuterol'] },
         { session_id: 'EXAMPLE-VISIT-2', approved_terms: ['asthma', 'migraine'] },
       ]} terms={['asthma', 'albuterol', 'migraine']} />
+      <ResearchPapers />
       <div className="flex flex-wrap gap-4">
         <Link
           href={portal ? "/guide" : "/session"}

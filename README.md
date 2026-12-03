@@ -29,6 +29,7 @@ Built for students, developers and research-workflow evaluators using **syntheti
 | Repeat visits | Link visits with a fictional patient label and compare new and repeated terms. |
 | Inbox management | Mark reviewed, archive and restore visits while retaining saved records. |
 | Optional evidence research | Use local transformers and RAG with cited study excerpts. |
+| Research papers | Search OpenAlex for a general topic and open source records; searches are sent only after an explicit action. Do not enter patient information. |
 | Approved email access | Use WorkOS email codes and organization permissions instead of shared passwords. |
 
 ![OmniMatch interface and guided visit workflow](docs/assets/interface-preview.png)

@@ -9,7 +9,7 @@ function browserCsp() {
     "script-src 'self' 'unsafe-inline'" + (development ? " 'unsafe-eval'" : ''),
     "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
     "font-src 'self' data:",
-    `connect-src 'self' ${apiOrigin} https://api.workos.com https://*.authkit.app` + (development ? ' ws://localhost:* ws://127.0.0.1:*' : ''),
+    `connect-src 'self' ${apiOrigin} https://api.workos.com https://*.authkit.app https://api.openalex.org` + (development ? ' ws://localhost:* ws://127.0.0.1:*' : ''),
     "frame-src https://*.authkit.app", "form-action 'self' https://*.authkit.app",
   ].join('; ');
 }

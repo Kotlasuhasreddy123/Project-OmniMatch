@@ -19,6 +19,7 @@ import { TrialTrustPanel } from "@/components/TrialTrustPanel/TrialTrustPanel";
 import type { InboxItem, TrialMatch } from "@/types";
 import { ResultsOverview } from "./ResultsOverview";
 import { CaseBadge } from "@/components/CaseBadge";
+import { ResearchPapers } from "@/components/ResearchPapers/ResearchPapers";
 
 interface InboxDashboardProps {
   items: InboxItem[];
@@ -379,6 +380,7 @@ export function InboxDashboard({
       </div>
 
       {!isLoading && items.length > 0 && <ResultsOverview items={items} />}
+      {!isLoading && <ResearchPapers />}
       {/* Loading */}
       {isLoading && (
         <div
