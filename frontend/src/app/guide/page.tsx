@@ -6,6 +6,33 @@ export default function GuidePage() {
       <h1 className="text-3xl font-semibold tracking-tight">
         Set up and use OmniMatch
       </h1>
+      <section id="about" className="rounded-2xl border border-teal-100 bg-teal-50 p-6">
+        <h2 className="text-2xl font-semibold">About OmniMatch</h2>
+        <p className="mt-4 leading-7">OmniMatch helps a research reviewer organize information from a fictional visit and find possible studies to check later. A research coordinator or clinician remains responsible for reviewing the visit and each study’s current protocol. Our goal is to make this review easier to follow; we have not established how much time it saves in clinical practice.</p>
+        <p className="mt-3 leading-7">The public website provides a preview with invented examples. Recording, processing, and saved visits run in a separately installed local application. The project is for synthetic patient data and does not diagnose, prescribe, forecast disease, or confirm study eligibility.</p>
+      </section>
+      <section id="how-it-works" className="rounded-2xl bg-white p-6">
+        <h2 className="text-2xl font-semibold">How a visit becomes a study suggestion</h2>
+        <ol className="mt-4 list-decimal space-y-3 pl-5 leading-7">
+          <li><strong>Capture:</strong> Enter a fictional patient label and grant consent before recording, or enter a written visit note.</li>
+          <li><strong>Check the words:</strong> Whisper converts audio to text. A person reviews and corrects the transcript.</li>
+          <li><strong>Approve the details:</strong> English vocabulary and context rules identify possible terms, denials and family-history mentions. Only approved patient-context terms go to matching.</li>
+          <li><strong>Find possible studies:</strong> A pretrained text encoder compares terms with indexed study text. Simple rules check available criteria. A background job sends results to the inbox.</li>
+          <li><strong>Review:</strong> Open a suggestion to see the recorded evidence, possible exclusions and information still needed. Check the original study source and protocol.</li>
+        </ol>
+      </section>
+      <section id="review-score" className="rounded-2xl border border-slate-200 bg-white p-6">
+        <h2 className="text-2xl font-semibold">How the review ranking works</h2>
+        <p className="mt-4 leading-7">The score is a rule-based way to order suggestions, not a diagnosis, prediction, probability of enrollment or proof that a criterion is satisfied. It combines a text-similarity signal with simple checks against the available inclusion and exclusion rules. A matched exclusion is a possible concern, not a confirmed disqualification.</p>
+        <ul className="mt-4 list-disc space-y-2 pl-5 leading-7">
+          <li>Text similarity contributes up to 35 points after its value is limited to the 0–1 range.</li>
+          <li>When inclusion rules are available, the share marked met among rules other than unknown contributes up to 45 points. A missing rule remains in that denominator; an unknown rule is excluded.</li>
+          <li>Each matched exclusion subtracts 5 points, up to 20 points. A person must check whether that exclusion actually applies.</li>
+          <li>If no inclusion rules were parsed, the score uses similarity and any matched exclusions; it has no inclusion component. The final score is limited to 0–100.</li>
+        </ul>
+        <p className="mt-4 leading-7">For example, similarity of 0.8 contributes 28 points. If two of three counted inclusion checks are met, they contribute 30 points; one potential exclusion subtracts 5. The resulting review score is 53 out of 100. This is an illustration of the formula, not a chance of enrollment. Unknown and missing details require follow-up.</p>
+        <p className="mt-3 leading-7">Open “Why was this study suggested?” for recorded term-to-criterion links and the saved score explanation. Existing saved visits keep the score produced when they were processed; the current calculation applies to new matching runs. The separate paper search does not feed those papers into the score. The explanation is not SHAP, and a high score can still contain errors or important missing information.</p>
+      </section>
       <section id="study-data">
         <h2 className="text-2xl font-semibold">Understand the data</h2>
         <p className="mt-4 leading-7">
@@ -23,11 +50,11 @@ export default function GuidePage() {
         <h2 className="text-2xl font-semibold">Which models are running?</h2>
         <dl className="mt-5 space-y-5">
           <div>
-            <dt className="font-semibold">Speech → Whisper small by default</dt>
+            <dt className="font-semibold">Speech → Whisper, configured model size</dt>
             <dd className="mt-1 leading-7 text-gray-600">
               OpenAI trained this model family on 680,000 hours of audio and
               transcripts. We use its published weights locally. Your
-              administrator can change the Whisper size in configuration.
+              administrator can change the Whisper size in configuration. New installations default to small. The base model may run faster but may make more transcription errors.
             </dd>
           </div>
           <div>

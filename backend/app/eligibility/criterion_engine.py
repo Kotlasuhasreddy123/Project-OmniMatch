@@ -216,17 +216,25 @@ def compute_enrollment_readiness(
     Returns:
         Tuple of (score_0_to_100, explanation_string).
     """
+    # A study can have exclusion rules even when no inclusion rules were parsed.
+    # Do not let the similarity-only fallback silently drop those signals.
+    exclusion_violated = [r for r in exclusion_results if r.verdict == CriterionVerdict.MET]
+    exclusion_penalty = min(1.0, len(exclusion_violated) * 0.25)
+    similarity_score = max(0.0, min(1.0, similarity_score))
     if not inclusion_results:
-        return round(similarity_score * 35, 1), "Score based on semantic similarity only (no structured criteria parsed)."
+        score = round(max(0.0, min(1.0, similarity_score * 0.35 - exclusion_penalty * 0.20)) * 100, 1)
+        return score, (
+            f"No inclusion criteria parsed; similarity: {round(similarity_score * 100)}% (×0.35) | "
+            f"Potential exclusion matches: {len(exclusion_violated)} (−{round(exclusion_penalty * 20)}pts). "
+            "Verify the study protocol; missing information is not proof of eligibility."
+        )
 
     # Inclusion met rate (MET / total non-UNKNOWN)
     evaluable = [r for r in inclusion_results if r.verdict != CriterionVerdict.UNKNOWN]
     met = [r for r in evaluable if r.verdict == CriterionVerdict.MET]
     inclusion_rate = len(met) / len(evaluable) if evaluable else 0.0
 
-    # Exclusion violated penalty (exclusion NOT_MET means the patient HAS an exclusion criterion)
-    exclusion_violated = [r for r in exclusion_results if r.verdict == CriterionVerdict.MET]
-    exclusion_penalty = min(1.0, len(exclusion_violated) * 0.25)  # 25% penalty per violation
+    # A MET exclusion is a potential conflict requiring a human review.
 
     raw = (
         (similarity_score * 0.35)
@@ -238,7 +246,7 @@ def compute_enrollment_readiness(
     explanation = (
         f"Semantic similarity: {round(similarity_score * 100)}% (×0.35) | "
         f"Inclusion met: {len(met)}/{len(evaluable)} (×0.45) | "
-        f"Exclusion violations: {len(exclusion_violated)} (−{round(exclusion_penalty * 20)}pts)"
+        f"Potential exclusion matches: {len(exclusion_violated)} (−{round(exclusion_penalty * 20)}pts)"
     )
 
     return score, explanation

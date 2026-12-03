@@ -104,6 +104,20 @@ class TestCriterionEngine:
 class TestEnrollmentReadinessScore:
     """Validate the 0–100 composite enrollment readiness score."""
 
+    def test_exclusion_signal_is_not_ignored_when_no_inclusion_rules_are_parsed(self):
+        from app.eligibility.criterion_engine import CriterionResult
+        exclusion = [CriterionResult("kidney disease", CriterionVerdict.MET, "kidney disease", .8, False, "")]
+        without, _ = compute_enrollment_readiness([], [], .8)
+        with_exclusion, explanation = compute_enrollment_readiness([], exclusion, .8)
+        assert without == 28.0
+        assert with_exclusion == 23.0
+        assert "Potential exclusion matches: 1" in explanation
+        assert "not proof of eligibility" in explanation
+
+    def test_similarity_only_score_is_bounded(self):
+        assert compute_enrollment_readiness([], [], -0.5)[0] == 0.0
+        assert compute_enrollment_readiness([], [], 1.5)[0] == 35.0
+
     def test_high_score_for_all_met_criteria(self):
         """Score should be high when all inclusion criteria are met."""
         from app.eligibility.criterion_engine import CriterionResult
