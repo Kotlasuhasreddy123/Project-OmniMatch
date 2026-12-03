@@ -26,10 +26,11 @@ export function ResultsOverview({
       .map((rule) => ({ study: match.nct_id, visit: match.visit, rule })),
   );
   const groups = [
-    { label: "Supporting evidence", verdict: "MET", color: "#087f70" },
-    { label: "Conflicting evidence", verdict: "NOT_MET", color: "#c03651" },
-    { label: "Information missing", verdict: "MISSING", color: "#a06408" },
-    { label: "Needs verification", verdict: "UNKNOWN", color: "#5865b9" },
+    { label: "Inclusion terms found", color: "#087f70", count: rules.filter((r) => r.is_inclusion && r.verdict === "MET").length },
+    { label: "Potential exclusions found", color: "#c03651", count: rules.filter((r) => !r.is_inclusion && r.verdict === "MET").length },
+    { label: "Terms not met", color: "#b45c17", count: rules.filter((r) => r.verdict === "NOT_MET").length },
+    { label: "Information missing", color: "#a06408", count: rules.filter((r) => r.verdict === "MISSING").length },
+    { label: "Needs verification", color: "#5865b9", count: rules.filter((r) => r.verdict === "UNKNOWN").length },
   ];
   const ranked = [...matches]
     .sort((a, b) =>
@@ -71,6 +72,36 @@ export function ResultsOverview({
           </div>
         ))}
       </div>
+      {ranked.length > 0 && (
+        <section className="visual-card mt-4" aria-label="Study review priorities">
+          <h3>Study review priorities</h3>
+          <p>Start with the evidence for each suggestion. Counts are preliminary rule checks, not an eligibility decision.</p>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            {ranked.map((match, index) => {
+              const checks = match.criterion_breakdown || [];
+              const inclusion = checks.filter((c) => c.is_inclusion && c.verdict === "MET");
+              const exclusion = checks.filter((c) => !c.is_inclusion && c.verdict === "MET");
+              const pending = checks.filter((c) => c.verdict === "UNKNOWN" || c.verdict === "MISSING");
+              return (
+                <article key={`${match.visit}-${match.nct_id}-${index}`} className="rounded-xl border border-slate-200 p-4">
+                  <h4 className="font-semibold">{match.title}</h4>
+                  <p className="text-sm">{match.nct_id} · Visit {match.visit} · Status {match.status}</p>
+                  {checks.length ? (
+                    <ul className="mt-3 space-y-1 text-sm">
+                      <li>{inclusion.length} inclusion {inclusion.length === 1 ? "term" : "terms"} found</li>
+                      <li>{exclusion.length} potential {exclusion.length === 1 ? "exclusion" : "exclusions"} to review</li>
+                      <li>{pending.length} {pending.length === 1 ? "criterion needs" : "criteria need"} information</li>
+                    </ul>
+                  ) : <p className="mt-3 text-sm">No structured criterion checks are available for this suggestion.</p>}
+                  {exclusion.length > 0 && <p className="mt-2 text-sm font-semibold text-red-700">Possible exclusion: {exclusion[0].criterion_text}. Verify against the protocol.</p>}
+                  {pending.length > 0 && <p className="mt-2 text-sm">Information to check: {pending[0].criterion_text}.</p>}
+                  {match.status === "SIMULATED" && <p className="mt-2 text-sm">Fictional study; referrals are unavailable.</p>}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
       {unresolved.length > 0 && (
         <section className="visual-card mt-4" aria-label="Information to verify">
           <h3>Information to verify next</h3>
@@ -116,22 +147,22 @@ export function ResultsOverview({
           <div className="coverage-bar" aria-hidden="true">
             {groups.map((g) => (
               <span
-                key={g.verdict}
+                key={g.label}
                 style={{
                   background: g.color,
-                  width: `${rules.length ? (rules.filter((r) => r.verdict === g.verdict).length / rules.length) * 100 : 0}%`,
+                  width: `${rules.length ? (g.count / rules.length) * 100 : 0}%`,
                 }}
               />
             ))}
           </div>
           <dl>
             {groups.map((g) => (
-              <div className="legend-row" key={g.verdict}>
+              <div className="legend-row" key={g.label}>
                 <dt>
                   <i style={{ background: g.color }} />
                   {g.label}
                 </dt>
-                <dd>{rules.filter((r) => r.verdict === g.verdict).length}</dd>
+                <dd>{g.count}</dd>
               </div>
             ))}
           </dl>

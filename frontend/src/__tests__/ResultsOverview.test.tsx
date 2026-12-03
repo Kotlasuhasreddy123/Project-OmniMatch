@@ -88,7 +88,7 @@ test("counts criterion checks per suggestion and orders scores numerically", () 
           status: "unread",
           approved_entities: [],
           matches: [
-            match,
+            { ...match, criterion_breakdown: [...match.criterion_breakdown, { criterion_text: "Kidney disease", verdict: "MET", matched_entity: "kidney disease", confidence: .8, is_inclusion: false, explanation: "found" }] },
             { ...match, nct_id: "SECOND", enrollment_readiness_score: 80 },
           ],
         },
@@ -110,6 +110,8 @@ test("counts criterion checks per suggestion and orders scores numerically", () 
   expect(verification).toHaveTextContent("SECOND");
   expect(verification).toHaveTextContent("Visit visit");
   expect(verification).toHaveTextContent("Inclusion criterion");
+  expect(screen.getByText("Potential exclusions found").parentElement).toHaveTextContent("1");
+  expect(screen.getByText(/Possible exclusion: Kidney disease/)).toBeInTheDocument();
   const values = screen
     .getAllByText(/\/100/)
     .map((node) => node.parentElement?.textContent);

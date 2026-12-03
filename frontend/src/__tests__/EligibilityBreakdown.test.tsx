@@ -3,7 +3,7 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { EligibilityBreakdown } from "@/components/EligibilityBreakdown/EligibilityBreakdown";
 
@@ -28,8 +28,8 @@ describe("EligibilityBreakdown — Feature 1 & 2", () => {
         nctId="NCT001"
       />
     );
-    expect(screen.getByText(/73%|72%|72\.5%/)).toBeInTheDocument();
-    expect(screen.getByText(/Enrollment Readiness/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Review ranking score: 73 out of 100")).toBeInTheDocument();
+    expect(screen.getByText(/Not eligibility or an enrollment probability/i)).toBeInTheDocument();
   });
 
   it("renders MET verdict with correct styling", () => {
@@ -54,6 +54,20 @@ describe("EligibilityBreakdown — Feature 1 & 2", () => {
       />
     );
     expect(screen.getByText("Unknown")).toBeInTheDocument();
+  });
+
+  it("shows a matched exclusion as a concern instead of supportive evidence", () => {
+    render(<EligibilityBreakdown criterionBreakdown={[{ criterion_text: "Kidney disease", verdict: "MET", matched_entity: "kidney disease", confidence: 0.8, is_inclusion: false, explanation: "found" }]} enrollmentReadinessScore={50} scoreExplanation="" nctId="NCT001" />);
+    expect(screen.getByText("Potential exclusion")).toBeInTheDocument();
+    expect(screen.getByText(/matched exclusion may count against participation/i)).toBeInTheDocument();
+  });
+
+  it("allows the reviewer to reveal exclusion criteria beyond the first three", () => {
+    const criteria = [1, 2, 3, 4].map((number) => ({ criterion_text: `Exclusion ${number}`, verdict: "UNKNOWN" as const, matched_entity: null, confidence: 0, is_inclusion: false, explanation: "unknown" }));
+    render(<EligibilityBreakdown criterionBreakdown={criteria} enrollmentReadinessScore={0} scoreExplanation="" nctId="NCT001" />);
+    expect(screen.queryByText("Exclusion 4")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more exclusion" }));
+    expect(screen.getByText("Exclusion 4")).toBeInTheDocument();
   });
 
   it("has accessible aria-label on container", () => {
