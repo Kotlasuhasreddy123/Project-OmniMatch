@@ -18,6 +18,7 @@ import { ReferralButton } from "@/components/ui/ReferralButton";
 import { TrialTrustPanel } from "@/components/TrialTrustPanel/TrialTrustPanel";
 import type { InboxItem, TrialMatch } from "@/types";
 import { ResultsOverview } from "./ResultsOverview";
+import { MatchExplanation } from "./MatchExplanation";
 import { CaseBadge } from "@/components/CaseBadge";
 import { ResearchPapers } from "@/components/ResearchPapers/ResearchPapers";
 
@@ -122,6 +123,7 @@ function TrialMatchCard({ match, inboxItemId, sessionId }: { match: TrialMatch; 
 
       {expanded && (
         <div id={`trial-${match.nct_id}-details`} className="border-t border-gray-100 px-4 pb-4 pt-3 space-y-4">
+          <MatchExplanation match={match} />
           <div>
             <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Brief Summary</h4>
             <p className="mt-1 text-sm text-gray-700">{match.brief_summary || "No summary available."}</p>

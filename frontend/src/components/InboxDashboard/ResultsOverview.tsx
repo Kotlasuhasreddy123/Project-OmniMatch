@@ -2,6 +2,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import type { InboxItem } from "@/types";
+import { MatchExplanation } from "./MatchExplanation";
 
 const StudyComparisonChart = dynamic(() => import("./StudyComparisonChart"), {
   ssr: false,
@@ -96,6 +97,7 @@ export function ResultsOverview({
                   {exclusion.length > 0 && <p className="mt-2 text-sm font-semibold text-red-700">Possible exclusion: {exclusion[0].criterion_text}. Verify against the protocol.</p>}
                   {pending.length > 0 && <p className="mt-2 text-sm">Information to check: {pending[0].criterion_text}.</p>}
                   {match.status === "SIMULATED" && <p className="mt-2 text-sm">Fictional study; referrals are unavailable.</p>}
+                  <MatchExplanation match={match} />
                 </article>
               );
             })}
