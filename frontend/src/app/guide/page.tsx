@@ -94,7 +94,7 @@ export default function GuidePage() {
       <section>
         <h2 className="text-2xl font-semibold">Try the workflow</h2>
         <ol className="mt-4 list-decimal space-y-3 pl-5">
-          <li>Enter a patient ID such as DEMO-001, then grant consent before recording.</li>
+          <li>Enter a fictional patient ID such as MIKE-01, then grant consent before recording.</li>
           <li>Speak a fictional medical history and check the transcript.</li>
           <li>Approve or reject each extracted term.</li>
           <li>Complete the visit and open the inbox.</li>

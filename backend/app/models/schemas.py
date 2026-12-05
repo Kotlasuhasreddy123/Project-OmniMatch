@@ -280,8 +280,8 @@ class SessionCompleteRequest(BaseModel):
     approved_entities: list[ClinicalEntity] = Field(max_length=100)
     evidence_spans: list[EvidenceSpan] = Field(default_factory=list, max_length=128)
     patient_pseudo: str | None = Field(
-        default=None, pattern=r"^DEMO-[A-Z0-9][A-Z0-9_-]{0,39}$",
-        description="Fictional patient label such as DEMO-001, never a real patient identifier.",
+        default=None, max_length=45, pattern=r"^([A-Z]+-[0-9]+|DEMO-[A-Z0-9][A-Z0-9_-]{0,39})$",
+        description="Fictional patient label such as MIKE-01, never a real patient identifier. Older DEMO labels remain supported.",
     )
 
 

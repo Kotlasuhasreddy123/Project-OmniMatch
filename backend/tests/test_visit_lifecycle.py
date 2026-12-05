@@ -14,13 +14,14 @@ def test_research_approval_preserves_neural_source():
 
 
 @pytest.mark.asyncio
-async def test_repeat_visit_archive_restore_and_retry(client, auth_headers, tmp_db_path, monkeypatch):
+@pytest.mark.parametrize('patient_label', ['MIKE-01', 'DEMO-TEST'])
+async def test_repeat_visit_archive_restore_and_retry(client, auth_headers, tmp_db_path, monkeypatch, patient_label):
     search = AsyncMock(return_value=[])
     monkeypatch.setattr(qdrant_service, 'get_qdrant_service', lambda: type('Index', (), {'search': search})())
     entity = dict(term='asthma', entity_type='DISEASE', confidence=.9, status='approved')
     for session in ['visit-one', 'visit-two', 'visit-two']:
         result = await client.post(f'/api/v1/sessions/{session}/complete', headers=auth_headers,
-            json=dict(session_id=session, patient_pseudo='DEMO-TEST', approved_entities=[entity]))
+            json=dict(session_id=session, patient_pseudo=patient_label, approved_entities=[entity]))
         assert result.status_code == 202
     inbox = (await client.get('/api/v1/inbox', headers=auth_headers)).json()
     assert inbox['total'] == 2
@@ -31,7 +32,7 @@ async def test_repeat_visit_archive_restore_and_retry(client, auth_headers, tmp_
     assert (await client.post(base+'/archive', headers=auth_headers)).status_code == 204
     assert (await client.get('/api/v1/inbox', headers=auth_headers)).json()['total'] == 1
     assert (await client.get('/api/v1/inbox?include_archived=true', headers=auth_headers)).json()['total'] == 2
-    history = (await client.get('/api/v1/timeline/DEMO-TEST', headers=auth_headers)).json()
+    history = (await client.get(f'/api/v1/timeline/{patient_label}', headers=auth_headers)).json()
     assert len(history['visits']) == 2
     assert history['entries'][0]['mention_count'] == 2
     assert any(visit['archived'] for visit in history['visits'])

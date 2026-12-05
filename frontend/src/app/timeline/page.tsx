@@ -141,7 +141,7 @@ export default function TimelinePage() {
             value={query}
             onChange={(e) => setQuery(e.target.value.toUpperCase())}
             onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-            placeholder="Enter the patient ID used for the visit, e.g. DEMO-001"
+            placeholder="Enter the patient ID used for the visit, e.g. MIKE-01"
             className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             aria-label="PATIENT ID search"
           />
@@ -224,7 +224,7 @@ export default function TimelinePage() {
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 py-16 text-center">
           <Clock className="h-12 w-12 text-gray-300" aria-hidden="true" />
           <p className="mt-3 text-base font-medium text-gray-600">Enter a patient ID to see visit history</p>
-          <p className="mt-1 text-sm text-gray-600">For example DEMO-001. Use the same label on a second visit to build a shared history.</p>
+          <p className="mt-1 text-sm text-gray-600">For example MIKE-01. Use the same fictional label on a second visit to build a shared history.</p>
         </div>
       )}
     </div>
